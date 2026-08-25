@@ -1,6 +1,6 @@
-# Performance Management System
+# Community Task & Performance Management System
 
-**CTPM** — Community Task & Performance Management System: نظام ويب داخلي للمشرفين لإدارة الـ Community (Media Community أولاً): Groups/Members/Tasks ديناميكية + متابعة تنفيذ كل عضو + نقاط وإحصائيات تلقائية + إشعارات n8n/WhatsApp.
+نظام ويب داخلي للمشرفين لإدارة الـ Community (Media Community أولاً): Groups/Members/Tasks ديناميكية + متابعة تنفيذ كل عضو + نقاط وإحصائيات تلقائية + إشعارات n8n/WhatsApp.
 
 ## حالة المشروع
 
