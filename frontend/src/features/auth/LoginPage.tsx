@@ -42,11 +42,9 @@ export default function LoginPage() {
       <div className="absolute inset-0 bg-gradient-to-br from-slate-900/85 via-brand-900/75 to-brand-800/65 backdrop-blur-[2px]" />
       <div className="relative z-10 w-full max-w-sm">
         <div className="mb-6 text-center text-white">
-          <img
-            src="/logo.png"
-            alt="CTPM Logo"
-            className="mx-auto mb-3 h-20 w-20 object-contain drop-shadow-lg"
-          />
+          <div className="mx-auto mb-3 grid h-24 w-24 place-items-center rounded-full bg-white/25 p-2.5 shadow-lg backdrop-blur-sm">
+            <img src="/logo.png" alt="CTPM Logo" className="h-full w-full object-contain" />
+          </div>
           <h1 className="text-xl font-bold">إدارة مهام وأداء الـ Community</h1>
           <p className="mt-1 text-sm text-brand-100">دخول المشرفين فقط</p>
         </div>

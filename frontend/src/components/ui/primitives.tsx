@@ -164,10 +164,10 @@ export function StatCard({
     slate: 'text-slate-600',
   };
   return (
-    <Card className="flex flex-col gap-1">
-      <span className="text-xs font-medium text-slate-500">{label}</span>
-      <span className={cn('text-3xl font-black', tones[tone])}>{value}</span>
-      {hint && <span className="text-xs text-slate-400">{hint}</span>}
+    <Card className="flex min-h-[108px] flex-col justify-between gap-1 p-4">
+      <span className="text-xs font-semibold text-slate-500">{label}</span>
+      <span className={cn('text-3xl font-black leading-none', tones[tone])}>{value}</span>
+      {hint && <span className="text-[11px] font-medium leading-snug text-slate-400">{hint}</span>}
     </Card>
   );
 }

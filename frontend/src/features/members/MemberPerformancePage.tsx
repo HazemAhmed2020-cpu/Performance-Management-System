@@ -87,13 +87,13 @@ export default function MemberPerformancePage() {
       />
 
       {stats ? (
-        <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-6">
-          <StatCard label="النقاط" value={stats.totalPoints} tone="brand" />
+        <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3">
+          <StatCard label="النقاط" value={stats.totalPoints} tone="brand" hint="إجمالي النقاط المكتسبة" />
           <StatCard label="مكتملة" value={stats.completed} tone="green" hint={`${stats.onTime} في الموعد · ${stats.late} متأخرة`} />
+          <StatCard label="معلقة الآن" value={stats.pending} tone="amber" hint="مهام مفتوحة لم تُحسم" />
           <StatCard label="Completion Rate" value={pctText(stats.completionRate)} tone="slate" hint="Excused خارج المقام" />
-          <StatCard label="On-Time Rate" value={pctText(stats.onTimeRate)} tone="slate" />
-          <StatCard label="Not Completed" value={stats.notCompleted} tone="rose" />
-          <StatCard label="معلقة الآن" value={stats.pending} tone="amber" />
+          <StatCard label="On-Time Rate" value={pctText(stats.onTimeRate)} tone="slate" hint="من بين المهام المكتملة" />
+          <StatCard label="Not Completed" value={stats.notCompleted} tone="rose" hint="مهام لم تُنفَّذ بدون عذر" />
         </div>
       ) : (
         <div className="mb-6">

@@ -30,7 +30,9 @@ export default function Layout({ children }: { children?: ReactNode }) {
       {/* Sidebar */}
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-l border-slate-200 bg-white px-4 py-5 md:flex">
         <div className="mb-6 flex items-center gap-3 px-2">
-          <img src="/logo.png" alt="CTPM" className="h-10 w-10 object-contain" />
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-50 p-1">
+            <img src="/logo.png" alt="CTPM" className="h-full w-full object-contain" />
+          </div>
           <div>
             <p className="text-sm font-bold leading-tight text-slate-800">CTPM</p>
             <p className="text-xs text-slate-400">Media Community</p>
