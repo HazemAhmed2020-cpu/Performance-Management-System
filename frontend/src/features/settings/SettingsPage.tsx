@@ -1,10 +1,20 @@
+import { useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, Input, PageHeader, Select } from '@/components/ui/primitives';
 import { useDemo } from '@/features/demo/DemoStore';
+import { useAuth } from '@/features/auth/AuthContext';
 import { useToast } from '@/app/toast';
 
 export default function SettingsPage() {
   const { tasks, assignments, resetDemo } = useDemo();
   const { push } = useToast();
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  function onLogout() {
+    signOut();
+    navigate('/login');
+    push('تم تسجيل الخروج بنجاح', 'info');
+  }
   return (
     <>
       <PageHeader title="Settings" subtitle="إعدادات النظام — متاحة للـ Admin فقط" />
@@ -84,6 +94,33 @@ export default function SettingsPage() {
           >
             ↺ إعادة تعيين بيانات الديمو
           </Button>
+        </Card>
+
+        {/* الحساب والجلسة — Log Out */}
+        <Card className="space-y-3">
+          <h2 className="font-bold text-slate-800">الحساب والجلسة</h2>
+          {user && (
+            <div className="flex items-center justify-between rounded-lg border border-slate-100 p-3">
+              <div className="flex items-center gap-3">
+                <span className="grid h-10 w-10 place-items-center rounded-full bg-brand-100 font-bold text-brand-700">
+                  {user.fullName.charAt(0)}
+                </span>
+                <div>
+                  <p className="text-sm font-medium text-slate-800">{user.fullName}</p>
+                  <p dir="ltr" className="text-xs text-slate-400">{user.email}</p>
+                </div>
+              </div>
+              <Badge tone={user.role === 'admin' ? 'brand' : 'slate'}>
+                {user.role === 'admin' ? 'Admin' : 'Supervisor'}
+              </Badge>
+            </div>
+          )}
+          <Button variant="danger" fullWidth onClick={onLogout}>
+            ⏻ تسجيل الخروج (Log Out)
+          </Button>
+          <p className="text-xs text-slate-400">
+            سيتم إنهاء جلستك والعودة لصفحة تسجيل الدخول — بياناتك التجريبية تبقى كما هي.
+          </p>
         </Card>
       </div>
     </>
