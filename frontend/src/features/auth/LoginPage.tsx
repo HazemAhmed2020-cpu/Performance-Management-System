@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
-import { isDemoMode } from './api';
 import { Button, Input } from '@/components/ui/primitives';
 
 export default function LoginPage() {
@@ -46,7 +45,7 @@ export default function LoginPage() {
           <img
             src="/logo.png"
             alt="CTPM Logo"
-            className="mx-auto mb-3 h-20 w-20 rounded-2xl object-cover shadow-lg ring-1 ring-white/20"
+            className="mx-auto mb-3 h-20 w-20 object-contain drop-shadow-lg"
           />
           <h1 className="text-xl font-bold">إدارة مهام وأداء الـ Community</h1>
           <p className="mt-1 text-sm text-brand-100">دخول المشرفين فقط</p>
@@ -90,16 +89,6 @@ export default function LoginPage() {
           <Button type="submit" variant="primary" fullWidth disabled={busy}>
             {busy ? 'جارٍ الدخول…' : 'تسجيل الدخول'}
           </Button>
-
-          {isDemoMode && (
-            <div className="rounded-lg border border-dashed border-brand-200 bg-brand-50 p-3 text-xs leading-relaxed text-brand-800">
-              <b>وضع تجريبي</b> — غير موصول بـ Supabase بعد. جرّب:
-              <br />
-              <span dir="ltr" className="font-mono">admin@ctpm.local / 123456</span>
-              <br />
-              <span dir="ltr" className="font-mono">sup@ctpm.local / 123456</span>
-            </div>
-          )}
         </form>
       </div>
     </div>

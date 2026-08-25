@@ -1,22 +1,90 @@
 import type { SessionUser } from '@/lib/types';
 
 const STORAGE_KEY = 'ctpm_session';
+const ACCOUNTS_KEY = 'ctpm_demo_accounts';
 
 /**
- * وضع تجريبي: عند غياب متغيرات Supabase يعمل التطبيق ببيانات محلية.
- * عند إضافة VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY يتحول تلقائياً
- * للربط الحقيقي (يُفعّل في M4) دون تغيير أي مكوّن أعلى من هذه الطبقة.
+ * نظام حسابات الـ Demo: الأدمن الأساسي (بيانات المالك) + مشرفون قابلون للإضافة/الحذف
+ * من صفحة Settings — تُخزن في localStorage حتى تعمل بعد إعادة التحميل.
+ * TODO M4: عند ربط Supabase تُستبدل هذه الطبقة بـ Supabase Auth + جدول app_users.
  */
+export interface DemoAccount extends SessionUser {
+  password: string;
+  /** الحساب الأساسي للأدمن — لا يمكن حذفه */
+  builtin: boolean;
+}
+
+const BUILTIN_ACCOUNTS: DemoAccount[] = [
+  {
+    userId: 'u-admin',
+    email: 'hazemsaifallden2040@gmail.com',
+    fullName: 'Hazem (Admin)',
+    role: 'admin',
+    password: 'AAIOH2040%%fF%',
+    builtin: true,
+  },
+  {
+    userId: 'u-sup',
+    email: 'sup@ctpm.local',
+    fullName: 'مشرف أول',
+    role: 'supervisor',
+    password: '123456',
+    builtin: false,
+  },
+];
+
+function ensureStore(): DemoAccount[] {
+  try {
+    const raw = localStorage.getItem(ACCOUNTS_KEY);
+    if (raw) return JSON.parse(raw) as DemoAccount[];
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(BUILTIN_ACCOUNTS));
+    return [...BUILTIN_ACCOUNTS];
+  } catch {
+    return [...BUILTIN_ACCOUNTS];
+  }
+}
+
+function saveStore(accounts: DemoAccount[]): void {
+  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+}
+
+export function listAccounts(): DemoAccount[] {
+  return ensureStore();
+}
+
+export function addAccount(input: {
+  fullName: string;
+  email: string;
+  password: string;
+  role: 'admin' | 'supervisor';
+}): void {
+  const accounts = ensureStore();
+  if (accounts.some((a) => a.email.toLowerCase() === input.email.trim().toLowerCase())) {
+    throw new Error('هذا البريد مستخدم بالفعل');
+  }
+  accounts.push({
+    userId: `u-${Date.now().toString(36)}`,
+    fullName: input.fullName.trim(),
+    email: input.email.trim().toLowerCase(),
+    password: input.password,
+    role: input.role,
+    builtin: false,
+  });
+  saveStore(accounts);
+}
+
+export function removeAccount(userId: string): void {
+  const accounts = ensureStore();
+  const target = accounts.find((a) => a.userId === userId);
+  if (!target) throw new Error('الحساب غير موجود');
+  if (target.builtin) throw new Error('لا يمكن حذف حساب الأدمن الأساسي');
+  saveStore(accounts.filter((a) => a.userId !== userId));
+}
+
+/** Demo Mode: عند غياب متغيرات Supabase يعمل التطبيق ببيانات محلية */
 export const isDemoMode = !(
   import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY
 );
-
-export const isSupabaseConfigured = !isDemoMode;
-
-const demoAccounts: Array<SessionUser & { password: string }> = [
-  { userId: 'u-admin', email: 'admin@ctpm.local', fullName: 'الأدمن الرئيسي', role: 'admin', password: '123456' },
-  { userId: 'u-sup', email: 'sup@ctpm.local', fullName: 'مشرف أول', role: 'supervisor', password: '123456' },
-];
 
 export function getStoredSession(): SessionUser | null {
   try {
@@ -28,20 +96,23 @@ export function getStoredSession(): SessionUser | null {
 }
 
 export async function signIn(email: string, password: string): Promise<SessionUser> {
-  // TODO M4: supabase.auth.signInWithPassword + جلب الدور من app_users
   await new Promise((r) => setTimeout(r, 400)); // محاكاة زمن شبكة
-  const acc = demoAccounts.find(
+  const acc = ensureStore().find(
     (a) => a.email.toLowerCase() === email.trim().toLowerCase() && a.password === password,
   );
   if (!acc) {
     throw new Error('البريد الإلكتروني أو كلمة المرور غير صحيحة');
   }
-  const { password: _pw, ...user } = acc;
+  const user: SessionUser = {
+    userId: acc.userId,
+    email: acc.email,
+    fullName: acc.fullName,
+    role: acc.role,
+  };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
   return user;
 }
 
 export function signOut(): void {
-  // TODO M4: supabase.auth.signOut()
   localStorage.removeItem(STORAGE_KEY);
 }

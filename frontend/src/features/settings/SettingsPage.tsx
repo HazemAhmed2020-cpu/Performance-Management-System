@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, Input, PageHeader, Select } from '@/components/ui/primitives';
+import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { useDemo } from '@/features/demo/DemoStore';
 import { useAuth } from '@/features/auth/AuthContext';
+import { addAccount, listAccounts, removeAccount, type DemoAccount } from '@/features/auth/api';
 import { useToast } from '@/app/toast';
 
 export default function SettingsPage() {
@@ -9,6 +12,49 @@ export default function SettingsPage() {
   const { push } = useToast();
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
+
+  // ---------- إدارة المشرفين ----------
+  const [accounts, setAccounts] = useState<DemoAccount[]>(() => listAccounts());
+  const [addOpen, setAddOpen] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<DemoAccount | null>(null);
+  const [form, setForm] = useState({ fullName: '', email: '', password: '', role: 'supervisor' });
+  const [formError, setFormError] = useState<string | null>(null);
+
+  function refreshAccounts() {
+    setAccounts(listAccounts());
+  }
+
+  function onAddAccount() {
+    try {
+      if (!form.fullName.trim()) throw new Error('الاسم مطلوب');
+      if (!form.email.trim()) throw new Error('البريد الإلكتروني مطلوب');
+      if (form.password.length < 6) throw new Error('كلمة المرور: 6 أحرف على الأقل');
+      addAccount({
+        fullName: form.fullName,
+        email: form.email,
+        password: form.password,
+        role: form.role as 'admin' | 'supervisor',
+      });
+      refreshAccounts();
+      push(`✅ أُضيف ${form.role === 'admin' ? 'الأدمن' : 'المشرف'} "${form.fullName.trim()}" — يقدر يسجل دخول فوراً`, 'success');
+      setAddOpen(false);
+      setForm({ fullName: '', email: '', password: '', role: 'supervisor' });
+      setFormError(null);
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : 'خطأ غير متوقع');
+    }
+  }
+
+  function onRemoveAccount() {
+    if (!removeTarget) return;
+    try {
+      removeAccount(removeTarget.userId);
+      refreshAccounts();
+      push(`تم حذف حساب "${removeTarget.fullName}" — لن يستطيع تسجيل الدخول بعد الآن`, 'info');
+    } catch (e) {
+      push(e instanceof Error ? e.message : 'خطأ', 'error');
+    }
+  }
 
   function onLogout() {
     signOut();
@@ -56,22 +102,52 @@ export default function SettingsPage() {
         </Card>
 
         <Card className="space-y-4">
-          <h2 className="font-bold text-slate-800">المشرفون</h2>
-          <div className="flex items-center justify-between rounded-lg border border-slate-100 p-3">
-            <div>
-              <p className="text-sm font-medium text-slate-800">الأدمن الرئيسي</p>
-              <p dir="ltr" className="text-xs text-slate-400">admin@ctpm.local</p>
-            </div>
-            <Badge tone="brand">Admin</Badge>
+          <div className="flex items-center justify-between">
+            <h2 className="font-bold text-slate-800">المشرفون والحسابات</h2>
+            <Button variant="primary" className="!px-3 !py-1.5 text-xs" onClick={() => setAddOpen(true)}>
+              + إضافة مشرف
+            </Button>
           </div>
-          <div className="flex items-center justify-between rounded-lg border border-slate-100 p-3">
-            <div>
-              <p className="text-sm font-medium text-slate-800">مشرف أول</p>
-              <p dir="ltr" className="text-xs text-slate-400">sup@ctpm.local</p>
-            </div>
-            <Badge tone="slate">Supervisor</Badge>
+          <div className="space-y-2">
+            {accounts.map((acc) => {
+              const isSelf = acc.userId === user?.userId;
+              const canRemove = !acc.builtin && !isSelf;
+              return (
+                <div key={acc.userId} className="flex items-center justify-between rounded-lg border border-slate-100 p-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-sm font-bold text-slate-600">
+                      {acc.fullName.charAt(0)}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-800">
+                        {acc.fullName} {isSelf && <span className="text-xs text-brand-600">(أنت)</span>}
+                      </p>
+                      <p dir="ltr" className="truncate text-xs text-slate-400">{acc.email}</p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Badge tone={acc.role === 'admin' ? 'brand' : 'slate'}>
+                      {acc.role === 'admin' ? 'Admin' : 'Supervisor'}
+                    </Badge>
+                    {canRemove ? (
+                      <Button
+                        variant="ghost"
+                        className="!px-2 !py-1 text-xs !text-rose-600 hover:!bg-rose-50"
+                        onClick={() => setRemoveTarget(acc)}
+                      >
+                        حذف
+                      </Button>
+                    ) : (
+                      <span className="text-[10px] text-slate-300">{acc.builtin ? 'أساسي' : ''}</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          <p className="text-xs text-slate-400">إدارة المشرفين (إضافة/تعطيل) تُفعّل بالربط الحقيقي — التعطيل بدل الحذف.</p>
+          <p className="text-xs text-slate-400">
+            الأدمن يضيف ويحذف المشرفين — حساب الأدمن الأساسي لا يُحذف. المشرف الجديد يستطيع الدخول فوراً ببياناته.
+          </p>
         </Card>
 
         <Card className="space-y-2">
@@ -123,6 +199,53 @@ export default function SettingsPage() {
           </p>
         </Card>
       </div>
+
+      {/* Modal: إضافة مشرف */}
+      <Modal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="إضافة مشرف جديد"
+        footer={
+          <>
+            <Button variant="primary" onClick={onAddAccount}>إضافة</Button>
+            <Button variant="ghost" onClick={() => setAddOpen(false)}>إلغاء</Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">الاسم *</label>
+            <Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} placeholder="مثال: محمد أحمد" />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">البريد الإلكتروني *</label>
+            <Input dir="ltr" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@example.com" />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">كلمة المرور *</label>
+            <Input dir="ltr" type="text" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="6 أحرف على الأقل" />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">الدور</label>
+            <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+              <option value="supervisor">Supervisor — مشرف</option>
+              <option value="admin">Admin — أدمن (كل الصلاحيات)</option>
+            </Select>
+          </div>
+          {formError && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{formError}</p>}
+        </div>
+      </Modal>
+
+      {/* تأكيد حذف مشرف */}
+      <ConfirmDialog
+        open={!!removeTarget}
+        onClose={() => setRemoveTarget(null)}
+        onConfirm={onRemoveAccount}
+        title="حذف حساب مشرف"
+        confirmLabel="نعم، حذف الحساب"
+        danger
+        message={`سيتم حذف حساب "${removeTarget?.fullName ?? ''}" نهائياً ولن يستطيع تسجيل الدخول. تأكد من أنه ليس لديه جلسة مفتوحة.`}
+      />
     </>
   );
 }

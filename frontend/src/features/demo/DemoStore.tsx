@@ -36,6 +36,9 @@ interface DemoCtx {
   cancelTask: (taskId: string) => number;
   closeTask: (taskId: string) => void;
   resetDemo: () => void;
+  addMember: (input: { displayName: string; groupIds: string[]; status?: 'active' | 'inactive'; joinDate?: string }) => string;
+  /** إزالة عضو = أرشفة (يُستبعد من التخصيصات الجديدة ويبقى تاريخه — BR-03) */
+  removeMember: (memberId: string) => string;
 }
 
 const Ctx = createContext<DemoCtx | null>(null);
@@ -43,7 +46,7 @@ const Ctx = createContext<DemoCtx | null>(null);
 export function DemoProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [groups] = useState<Group[]>(seedGroups);
-  const [members] = useState<Member[]>(seedMembers);
+  const [members, setMembers] = useState<Member[]>(seedMembers);
   const [tasks, setTasks] = useState<Task[]>(seedTasks);
   const [assignments, setAssignments] = useState<TaskAssignment[]>(seedAssignments);
   const [history, setHistory] = useState<AssignmentHistoryRow[]>([]);
@@ -186,7 +189,37 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     setTasks(seedTasks);
     setAssignments(seedAssignments);
     setHistory([]);
+    setMembers(seedMembers);
   }, []);
+
+  // ---------- إدارة الأعضاء (الأدمن والمشرف — الصلاحيات المحددة) ----------
+  const addMember: DemoCtx['addMember'] = useCallback((input) => {
+    const name = input.displayName.trim();
+    if (!name) throw new Error('اسم العضو مطلوب');
+    const id = genId('m');
+    setMembers((list) => [
+      ...list,
+      {
+        id,
+        displayName: name,
+        status: input.status ?? 'active',
+        joinDate: input.joinDate || new Date().toISOString().slice(0, 10),
+        groupIds: input.groupIds,
+      },
+    ]);
+    return name;
+  }, []);
+
+  const removeMember: DemoCtx['removeMember'] = useCallback((memberId) => {
+    const m = members.find((x) => x.id === memberId);
+    if (!m) throw new Error('العضو غير موجود');
+    if (m.status === 'archived') throw new Error('العضو مؤرشف بالفعل');
+    // أرشفة مع الحفاظ على كل التاريخ (BR-03 — لا حذف نهائي)
+    setMembers((list) =>
+      list.map((x) => (x.id === memberId ? { ...x, status: 'archived' } : x)),
+    );
+    return m.displayName;
+  }, [members]);
 
   const value = useMemo<DemoCtx>(
     () => ({
@@ -195,9 +228,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       topContributors: (limit, from, to) => topContributorsOf(members, tasks, assignments, limit, from, to),
       groupStatsList: (from, to) => groupStatsOf(groups, members, tasks, assignments, from, to),
       weekWindow,
-      updateAssignment, sendTask, cancelTask, closeTask, resetDemo,
+      updateAssignment, sendTask, cancelTask, closeTask, resetDemo, addMember, removeMember,
     }),
-    [groups, members, tasks, assignments, history, updateAssignment, sendTask, cancelTask, closeTask, resetDemo],
+    [groups, members, tasks, assignments, history, updateAssignment, sendTask, cancelTask, closeTask, resetDemo, addMember, removeMember],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
