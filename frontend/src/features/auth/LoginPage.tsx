@@ -38,15 +38,15 @@ export default function LoginPage() {
         backgroundPosition: 'center',
       }}
     >
-      {/* طبقة تعتيم فوق الخلفية لضمان وضوح النصوص */}
-      <div className="absolute inset-0 bg-gradient-to-br from-slate-900/85 via-brand-900/75 to-brand-800/65 backdrop-blur-[2px]" />
       <div className="relative z-10 w-full max-w-sm">
-        <div className="mb-6 text-center text-white">
-          <div className="mx-auto mb-3 grid h-24 w-24 place-items-center rounded-full bg-white/25 p-2.5 shadow-lg backdrop-blur-sm">
+        <div className="mb-6 text-center">
+          <div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-full bg-white/25 p-1 shadow-md backdrop-blur-sm">
             <img src="/logo.png" alt="CTPM Logo" className="h-full w-full object-contain" />
           </div>
-          <h1 className="text-xl font-bold">إدارة مهام وأداء الـ Community</h1>
-          <p className="mt-1 text-sm text-brand-100">دخول المشرفين فقط</p>
+          <h1 className="text-xl font-bold text-white drop-shadow-[0_1px_5px_rgba(0,0,0,0.9)]">
+            إدارة مهام وأداء الـ Community
+          </h1>
+          <p className="mt-1 text-sm text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">دخول المشرفين فقط</p>
         </div>
 
         <form
