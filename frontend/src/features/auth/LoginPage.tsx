@@ -31,8 +31,17 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center bg-gradient-to-br from-brand-900 via-brand-700 to-brand-500 p-4">
-      <div className="w-full max-w-sm">
+    <div
+      className="relative grid min-h-screen place-items-center p-4"
+      style={{
+        backgroundImage: "url('/splash.png')",
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }}
+    >
+      {/* طبقة تعتيم فوق الخلفية لضمان وضوح النصوص */}
+      <div className="absolute inset-0 bg-gradient-to-br from-slate-900/85 via-brand-900/75 to-brand-800/65 backdrop-blur-[2px]" />
+      <div className="relative z-10 w-full max-w-sm">
         <div className="mb-6 text-center text-white">
           <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-white/10 text-2xl font-black backdrop-blur">
             CTPM
