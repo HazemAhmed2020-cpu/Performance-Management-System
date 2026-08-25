@@ -30,7 +30,3 @@ community-task-system/
 ├── db/       Migrations + RLS + RPCs + Views + Seed + اختبارات محلية
 └── frontend/ تطبيق React + TS — التشغيل: bash start.sh
 ```
-
-## ⚠️ ملاحظة تشغيل مهمة (بيئة المعاينة)
-بيئة الـ Sandbox **لا تحفظ** `node_modules` ولا العمليات الخلفية بين الجلسات.
-لإعادة تشغيل المعاينة في أي وقت: `bash frontend/start.sh` — يثبّت الاعتماديات تلقائياً عند غيابها ثم يشغّل Vite على `0.0.0.0:5173` (متوافق مع البروكسي عبر `allowedHosts: true`).
