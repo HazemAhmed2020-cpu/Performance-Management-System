@@ -40,7 +40,7 @@ export default function LoginPage() {
     >
       <div className="relative z-10 w-full max-w-sm">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-full bg-white/25 p-1 shadow-md backdrop-blur-sm">
+          <div className="mx-auto mb-3 grid h-20 w-20 place-items-center rounded-full bg-white/25 p-[3px] shadow-md backdrop-blur-sm">
             <img src="/logo.png" alt="CTPM Logo" className="h-full w-full object-contain" />
           </div>
           <h1 className="text-xl font-bold text-white drop-shadow-[0_1px_5px_rgba(0,0,0,0.9)]">
