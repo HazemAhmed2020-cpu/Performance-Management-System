@@ -37,7 +37,7 @@ interface DemoCtx {
   closeTask: (taskId: string) => void;
   resetDemo: () => void;
   addMember: (input: { displayName: string; groupIds: string[]; status?: 'active' | 'inactive'; joinDate?: string }) => string;
-  /** إزالة عضو = أرشفة (يُستبعد من التخصيصات الجديدة ويبقى تاريخه — BR-03) */
+  /** إزالة عضو نهائياً من الديمو مع كل سجلاته وتاريخه */
   removeMember: (memberId: string) => string;
 }
 
@@ -213,11 +213,10 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const removeMember: DemoCtx['removeMember'] = useCallback((memberId) => {
     const m = members.find((x) => x.id === memberId);
     if (!m) throw new Error('العضو غير موجود');
-    if (m.status === 'archived') throw new Error('العضو مؤرشف بالفعل');
-    // أرشفة مع الحفاظ على كل التاريخ (BR-03 — لا حذف نهائي)
-    setMembers((list) =>
-      list.map((x) => (x.id === memberId ? { ...x, status: 'archived' } : x)),
-    );
+    // إزالة نهائية: العضو + سجلات مهامه + سجل التغييرات
+    setMembers((list) => list.filter((x) => x.id !== memberId));
+    setAssignments((list) => list.filter((a) => a.memberId !== memberId));
+    setHistory((h) => h.filter((x) => x.memberId !== memberId));
     return m.displayName;
   }, [members]);
 

@@ -37,7 +37,6 @@ export const seedMembers: Member[] = [
   { id: 'm-karim', displayName: 'كريم', status: 'active', joinDate: '2026-05-11', groupIds: ['g-social'] },
   { id: 'm-laila', displayName: 'ليلى', status: 'active', joinDate: '2026-05-30', groupIds: ['g-social'] },
   { id: 'm-khaled', displayName: 'خالد', status: 'inactive', joinDate: '2026-02-18', groupIds: ['g-design'] },
-  { id: 'm-mona', displayName: 'منى', status: 'archived', joinDate: '2026-01-05', groupIds: [] },
 ];
 
 export const seedTasks: Task[] = [

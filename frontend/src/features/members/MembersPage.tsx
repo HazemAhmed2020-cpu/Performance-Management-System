@@ -63,7 +63,7 @@ export default function MembersPage() {
     if (!removeTarget) return;
     try {
       const name = removeMember(removeTarget.id);
-      push(`تمت إزالة "${name}" — أُرشف مع الحفاظ على كل تاريخه في التقارير`, 'info');
+      push(`تمت إزالة "${name}" نهائياً مع كل سجلاته`, 'info');
     } catch (e) {
       push(e instanceof Error ? e.message : 'خطأ', 'error');
     }
@@ -125,23 +125,20 @@ export default function MembersPage() {
       key: 'actions',
       header: 'إجراءات',
       align: 'end',
-      render: (m) =>
-        m.status === 'archived' ? (
-          <span className="text-xs text-slate-300">مؤرشف</span>
-        ) : (
-          <div className="flex items-center justify-end gap-2">
-            <Link to={`/members/${m.id}`} className="text-xs font-medium text-brand-600 hover:underline">
-              الأداء التفصيلي
-            </Link>
-            <Button
-              variant="ghost"
-              className="!px-2 !py-1 text-xs !text-rose-600 hover:!bg-rose-50"
-              onClick={() => setRemoveTarget(m)}
-            >
-              إزالة
-            </Button>
-          </div>
-        ),
+      render: (m) => (
+        <div className="flex items-center justify-end gap-2">
+          <Link to={`/members/${m.id}`} className="text-xs font-medium text-brand-600 hover:underline">
+            الأداء التفصيلي
+          </Link>
+          <Button
+            variant="ghost"
+            className="!px-2 !py-1 text-xs !text-rose-600 hover:!bg-rose-50"
+            onClick={() => setRemoveTarget(m)}
+          >
+            إزالة
+          </Button>
+        </div>
+      ),
     },
   ];
 
@@ -167,7 +164,6 @@ export default function MembersPage() {
             { v: 'all', l: 'الكل' },
             { v: 'active', l: 'نشط' },
             { v: 'inactive', l: 'موقوف' },
-            { v: 'archived', l: 'مؤرشف' },
           ].map((f) => (
             <button
               key={f.v}
@@ -244,10 +240,10 @@ export default function MembersPage() {
         open={!!removeTarget}
         onClose={() => setRemoveTarget(null)}
         onConfirm={onRemoveMember}
-        title="إزالة عضو"
-        confirmLabel="نعم، إزالة (أرشفة)"
+        title="إزالة عضو نهائياً"
+        confirmLabel="نعم، إزالة نهائية"
         danger
-        message={`سيتم إزالة "${removeTarget?.displayName ?? ''}" من التخصيصات الجديدة مع الحفاظ على كل تاريخه في التقارير (أرشفة وليست حذفاً نهائياً — حسب سياسة النظام).`}
+        message={`سيتم حذف "${removeTarget?.displayName ?? ''}" نهائياً مع كل سجلاته في المهام ونقاطه من الديمو. لا يمكن التراجع.`}
       />
     </>
   );
