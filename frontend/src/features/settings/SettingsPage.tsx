@@ -6,12 +6,33 @@ import { useDemo } from '@/features/demo/DemoStore';
 import { useAuth } from '@/features/auth/AuthContext';
 import { addAccount, listAccounts, removeAccount, type DemoAccount } from '@/features/auth/api';
 import { useToast } from '@/app/toast';
+import type { NotificationConfig } from '@/lib/types';
 
 export default function SettingsPage() {
-  const { tasks, assignments, resetDemo } = useDemo();
+  const { tasks, assignments, resetDemo, notificationConfig, saveNotificationConfig } = useDemo();
   const { push } = useToast();
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
+
+  // ---------- إعدادات الإشعارات (Webhook + API Key + Dry-Run) ----------
+  const [notifForm, setNotifForm] = useState<NotificationConfig>({ ...notificationConfig });
+
+  function onSaveNotificationConfig() {
+    saveNotificationConfig({
+      webhookUrl: notifForm.webhookUrl.trim(),
+      apiKey: notifForm.apiKey.trim(),
+      dryRun: notifForm.dryRun,
+    });
+    const live = notifForm.webhookUrl.trim() && notifForm.apiKey.trim() && !notifForm.dryRun;
+    push(
+      live
+        ? '⚡ فُعّل الإرسال الحقيقي — أي Send Task جديد هيبعت للجروبات المحددة'
+        : notifForm.webhookUrl.trim() && notifForm.apiKey.trim()
+          ? 'حُفظ الإعداد — الوضع Dry-Run (بدون إرسال فعلي)'
+          : 'حُفظ الإعداد — الإرسال يتطلب Webhook URL و API Key',
+      'success',
+    );
+  }
 
   // ---------- إدارة المشرفين ----------
   const [accounts, setAccounts] = useState<DemoAccount[]>(() => listAccounts());
@@ -87,18 +108,57 @@ export default function SettingsPage() {
         </Card>
 
         <Card className="space-y-4">
-          <h2 className="font-bold text-slate-800">تكامل n8n / WhatsApp</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="font-bold text-slate-800">تكامل n8n / WhatsApp</h2>
+            <Badge tone={
+              notificationConfig.webhookUrl && notificationConfig.apiKey
+                ? (notificationConfig.dryRun ? 'sky' : 'green')
+                : 'orange'
+            }>
+              {notificationConfig.webhookUrl && notificationConfig.apiKey
+                ? (notificationConfig.dryRun ? 'Dry-Run' : 'Live ⚡')
+                : 'غير مضبوط'}
+            </Badge>
+          </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">Webhook URL</label>
-            <Input dir="ltr" disabled placeholder="يُضبط عبر Environment Variables في Edge Function" />
-            <p className="mt-1 text-xs text-slate-400">
-              الأسرار (URL + HMAC Secret) تُدار في Environment — لا تُخزن في قاعدة البيانات.
-            </p>
+            <Input
+              dir="ltr"
+              value={notifForm.webhookUrl}
+              onChange={(e) => setNotifForm({ ...notifForm, webhookUrl: e.target.value })}
+              placeholder="https://n8n.example.com/webhook/ctpm-task"
+            />
           </div>
-          <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
-            قناة الإرسال المعتمدة: <b>WhatsApp عبر Evolution API</b> (Q-1) مع بدء تشغيل
-            Dry-Run. معرفات الجروبات تُضبط في channel_config لكل مجموعة.
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">API Key</label>
+            <Input
+              dir="ltr"
+              type="password"
+              value={notifForm.apiKey}
+              onChange={(e) => setNotifForm({ ...notifForm, apiKey: e.target.value })}
+              placeholder="المفتاح الذي يتحقق منه الـ Workflow (يُرسل في Header: X-Api-Key)"
+            />
           </div>
+          <label className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-200 p-3">
+            <span className="text-sm text-slate-700">
+              Dry-Run Mode
+              <span className="block text-xs text-slate-400">بناء الرسائل وتسجيلها في الـ Outbox بدون إرسال فعلي</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={notifForm.dryRun}
+              onChange={(e) => setNotifForm({ ...notifForm, dryRun: e.target.checked })}
+              className="h-5 w-5 accent-brand-600"
+            />
+          </label>
+          <Button variant="primary" fullWidth onClick={onSaveNotificationConfig}>
+            حفظ وتفعيل
+          </Button>
+          <p className="text-xs leading-relaxed text-slate-400">
+            بمجرد حفظ الرابط والمفتاح: أي Send Task جديد سيُرسل تلقائياً رسالة WhatsApp
+            (اسم الجروب + المهمة + الوصف + النقاط + الـ Deadline + الرابط) إلى الجروبات المحددة فقط —
+            ويُسجَّل كل إشعار في صفحة Notifications مع منع التكرار. وتأكد أن كل جروب له WhatsApp Target ID من صفحة Groups.
+          </p>
         </Card>
 
         <Card className="space-y-4">

@@ -4,15 +4,32 @@ import { Badge, Button, Card, Input, PageHeader, ProgressBar, Textarea } from '@
 import { Modal } from '@/components/ui/Modal';
 import { useDemo } from '@/features/demo/DemoStore';
 import { useToast } from '@/app/toast';
+import type { Group } from '@/lib/types';
 import { pctText } from '@/lib/utils';
 
 export default function GroupsPage() {
-  const { groups, groupStatsList, addGroup } = useDemo();
+  const { groups, groupStatsList, addGroup, updateGroupTarget } = useDemo();
   const { push } = useToast();
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState({ name: '', description: '' });
   const [formError, setFormError] = useState<string | null>(null);
   const stats = groupStatsList();
+
+  // WhatsApp Target ID
+  const [targetFor, setTargetFor] = useState<Group | null>(null);
+  const [targetValue, setTargetValue] = useState('');
+
+  function openTarget(g: Group) {
+    setTargetFor(g);
+    setTargetValue(g.waTargetId ?? '');
+  }
+
+  function onSaveTarget() {
+    if (!targetFor) return;
+    updateGroupTarget(targetFor.id, targetValue);
+    push(targetValue.trim() ? `✅ حُدّث Target لمجموعة "${targetFor.name}"` : 'اتشال الـ Target من المجموعة', 'success');
+    setTargetFor(null);
+  }
 
   function onAddGroup() {
     try {
@@ -74,6 +91,25 @@ export default function GroupsPage() {
                 <ProgressBar value={s.completionRate ?? 0} tone="green" />
               </div>
 
+              <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
+                <span className="text-slate-500">🎯 WhatsApp Target</span>
+                {g.waTargetId ? (
+                  <span dir="ltr" className="font-mono text-slate-600">{g.waTargetId}</span>
+                ) : (
+                  <button onClick={() => openTarget(g)} className="font-medium text-orange-600 hover:underline">
+                    غير محدد ⚙️ اضبطه
+                  </button>
+                )}
+              </div>
+              {g.waTargetId && (
+                <button
+                  onClick={() => openTarget(g)}
+                  className="text-start text-[11px] text-slate-400 hover:text-brand-600 hover:underline"
+                >
+                  تعديل الـ Target
+                </button>
+              )}
+
               <Link
                 to={`/groups/${g.id}`}
                 className="mt-auto block rounded-lg bg-brand-50 py-2 text-center text-sm font-medium text-brand-700 transition hover:bg-brand-100"
@@ -84,6 +120,35 @@ export default function GroupsPage() {
           );
         })}
       </div>
+
+      {/* Modal: WhatsApp Target ID */}
+      <Modal
+        open={!!targetFor}
+        onClose={() => setTargetFor(null)}
+        title={`WhatsApp Target ID — ${targetFor?.name ?? ''}`}
+        footer={
+          <>
+            <Button variant="primary" onClick={onSaveTarget}>حفظ</Button>
+            <Button variant="ghost" onClick={() => setTargetFor(null)}>إلغاء</Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Target ID (Group JID)</label>
+            <Input
+              dir="ltr"
+              value={targetValue}
+              onChange={(e) => setTargetValue(e.target.value)}
+              placeholder="1203630xxxxxxx@g.us"
+            />
+          </div>
+          <p className="text-xs leading-relaxed text-slate-400">
+            ده معرف جروب الواتساب اللي هيستلم الإشعارات (من Evolution API أو مزودك).
+            من غيره المجموعة مش هتستقبل رسائل حقيقية حتى لو الـ Webhook مضبوط.
+          </p>
+        </div>
+      </Modal>
 
       {/* Modal: إضافة مجموعة */}
       <Modal

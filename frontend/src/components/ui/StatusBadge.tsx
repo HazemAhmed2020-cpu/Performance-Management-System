@@ -65,3 +65,20 @@ export const STATUS_LABELS: Record<AssignmentStatus, string> = {
   excused: 'Excused',
   cancelled: 'Cancelled',
 };
+
+/** شارات حالة الإشعارات في الـ Outbox */
+export function NotificationStatusBadge({
+  status,
+}: {
+  status: import('@/lib/types').NotificationStatus;
+}) {
+  const map: Record<string, { tone: 'green' | 'sky' | 'amber' | 'rose' | 'orange'; label: string }> = {
+    sent: { tone: 'green', label: 'Sent ✓' },
+    dry_run: { tone: 'sky', label: 'Dry-Run' },
+    pending: { tone: 'amber', label: 'Pending…' },
+    failed: { tone: 'rose', label: 'Failed ✕' },
+    config_required: { tone: 'orange', label: 'Setup مطلوب ⚙️' },
+  };
+  const m = map[status];
+  return <Badge tone={m.tone}>{m.label}</Badge>;
+}

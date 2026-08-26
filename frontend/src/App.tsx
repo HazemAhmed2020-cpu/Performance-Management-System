@@ -10,6 +10,7 @@ import MembersPage from '@/features/members/MembersPage';
 import MemberPerformancePage from '@/features/members/MemberPerformancePage';
 import TasksPage from '@/features/tasks/TasksPage';
 import WeeklyPage from '@/features/performance/WeeklyPage';
+import NotificationsPage from '@/features/notifications/NotificationsPage';
 import SettingsPage from '@/features/settings/SettingsPage';
 import type { ReactNode } from 'react';
 
@@ -30,6 +31,7 @@ export default function App() {
       <Route path="/members" element={<RequireAuth><MembersPage /></RequireAuth>} />
       <Route path="/members/:id" element={<RequireAuth><MemberPerformancePage /></RequireAuth>} />
       <Route path="/tasks" element={<RequireAuth><TasksPage /></RequireAuth>} />
+      <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
       <Route path="/weekly" element={<RequireAuth><WeeklyPage /></RequireAuth>} />
       <Route
         path="/settings"

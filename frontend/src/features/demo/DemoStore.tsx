@@ -1,12 +1,14 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type {
-  AssignmentHistoryRow, AssignmentStatus, Group, Member, MemberStats, SendTaskInput,
+  AssignmentHistoryRow, AssignmentStatus, Group, Member, MemberStats, NotificationConfig,
+  NotificationOutbox, NotificationStatus, NotificationSummary, SendTaskInput,
   Task, TaskAssignment,
 } from '@/lib/types';
 import {
   groupStatsOf, memberStatsOf, seedAssignments, seedGroups, seedMembers, seedTasks,
   topContributorsOf, weekWindow,
 } from '@/lib/demo-data';
+import { buildTaskMessage, buildWebhookPayload } from '@/lib/message-builder';
 import { useAuth } from '@/features/auth/AuthContext';
 
 let idCounter = 0;
@@ -32,7 +34,7 @@ interface DemoCtx {
     assignmentId: string,
     patch: { status: AssignmentStatus; completionDate?: Date | null; notes?: string },
   ) => { pointsEarned: number; onTime: boolean };
-  sendTask: (input: SendTaskInput) => { created: number; groupsCount: number; notified: string };
+  sendTask: (input: SendTaskInput) => { task: Task; created: number; groupsCount: number };
   cancelTask: (taskId: string) => number;
   closeTask: (taskId: string) => void;
   resetDemo: () => void;
@@ -41,14 +43,24 @@ interface DemoCtx {
   removeMember: (memberId: string) => string;
   /** إضافة مجموعة جديدة — متاحة للأدمن والمشرف */
   addGroup: (input: { name: string; description?: string }) => string;
+  /** تحديث WhatsApp Target ID لمجموعة */
+  updateGroupTarget: (groupId: string, waTargetId: string) => void;
+
+  // ---------- نظام الإشعارات ----------
+  notificationConfig: NotificationConfig;
+  saveNotificationConfig: (cfg: NotificationConfig) => void;
+  outbox: NotificationOutbox[];
+  /** توزيع إشعار مستقل لكل Group مستهدفة بالمهمة (مع Idempotency) */
+  dispatchTaskNotifications: (task: Task) => Promise<NotificationSummary>;
+  /** إعادة محاولة إشعار فاشل/غير مُعدّ */
+  resendNotification: (outboxId: string) => Promise<void>;
 }
 
 const Ctx = createContext<DemoCtx | null>(null);
 
 export function DemoProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const [groups, setGroups] = useState<Group[]>(seedGroups);
-  const [members, setMembers] = useState<Member[]>(seedMembers);
+  const [groups, setGroups] = useState<Group[]>(seedGroups);  const [members, setMembers] = useState<Member[]>(seedMembers);
   const [tasks, setTasks] = useState<Task[]>(seedTasks);
   const [assignments, setAssignments] = useState<TaskAssignment[]>(seedAssignments);
   const [history, setHistory] = useState<AssignmentHistoryRow[]>([]);
@@ -149,8 +161,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       }));
       setAssignments((list) => [...newAssignments, ...list]);
 
-      const notified = `🔔 Dry-Run: أُرسل إشعار WhatsApp إلى ${input.groupIds.length} مجموعة`;
-      return { created: newAssignments.length, groupsCount: input.groupIds.length, notified };
+      return { task, created: newAssignments.length, groupsCount: input.groupIds.length };
     },
     [members, actor],
   );
@@ -193,6 +204,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     setHistory([]);
     setMembers(seedMembers);
     setGroups(seedGroups);
+    setOutbox([]);
   }, []);
 
   // ---------- إدارة الأعضاء (الأدمن والمشرف — الصلاحيات المحددة) ----------
@@ -249,6 +261,174 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     return name;
   }, [groups]);
 
+  const updateGroupTarget: DemoCtx['updateGroupTarget'] = useCallback((groupId, waTargetId) => {
+    setGroups((list) =>
+      list.map((g) => (g.id === groupId ? { ...g, waTargetId: waTargetId.trim() || undefined } : g)),
+    );
+  }, []);
+
+  // ============ نظام الإشعارات (Outbox + Webhook + Logs) ============
+  const [notificationConfig, setNotificationConfig] = useState<NotificationConfig>(() => {
+    try {
+      const raw = localStorage.getItem('ctpm_notification_config');
+      if (raw) return JSON.parse(raw) as NotificationConfig;
+    } catch { /* تجاهل */ }
+    return { webhookUrl: '', apiKey: '', dryRun: false };
+  });
+
+  const [outbox, setOutbox] = useState<NotificationOutbox[]>(() => {
+    try {
+      const raw = localStorage.getItem('ctpm_outbox');
+      if (!raw) return [];
+      return (JSON.parse(raw) as Array<NotificationOutbox>).map((o) => ({
+        ...o,
+        createdAt: new Date(o.createdAt),
+        sentAt: o.sentAt ? new Date(o.sentAt) : undefined,
+      }));
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    localStorage.setItem('ctpm_notification_config', JSON.stringify(notificationConfig));
+  }, [notificationConfig]);
+  useEffect(() => {
+    localStorage.setItem('ctpm_outbox', JSON.stringify(outbox));
+  }, [outbox]);
+
+  const saveNotificationConfig: DemoCtx['saveNotificationConfig'] = useCallback((cfg) => {
+    setNotificationConfig(cfg);
+  }, []);
+
+  /** التسليم الفعلي: يحدد الحالة النهائية حسب الإعداد والـ Target ID */
+  async function deliver(
+    cfg: NotificationConfig,
+    group: Group,
+    payload: Record<string, unknown>,
+  ): Promise<{ status: NotificationStatus; error?: string }> {
+    if (!cfg.webhookUrl.trim() || !cfg.apiKey.trim()) {
+      return { status: 'config_required', error: 'Webhook URL و API Key غير مضبوطين — من Settings' };
+    }
+    if (cfg.dryRun) return { status: 'dry_run' };
+    if (!group.waTargetId?.trim()) {
+      return { status: 'config_required', error: `WhatsApp Target ID غير محدد لمجموعة "${group.name}" — يُضبط من صفحة Groups` };
+    }
+    try {
+      const res = await fetch(cfg.webhookUrl.trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Api-Key': cfg.apiKey.trim() },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) return { status: 'failed', error: `الـ Webhook رد بـ HTTP ${res.status}` };
+      return { status: 'sent' };
+    } catch (e) {
+      return {
+        status: 'failed',
+        error: `فشل الاتصال بالـ Webhook: ${e instanceof Error ? e.message : 'خطأ شبكة/CORS'}`,
+      };
+    }
+  }
+
+  const dispatchTaskNotifications: DemoCtx['dispatchTaskNotifications'] = useCallback(
+    async (task) => {
+      const cfg = notificationConfig;
+      const summary: NotificationSummary = { sent: 0, dryRun: 0, failed: 0, configRequired: 0 };
+
+      for (const gid of task.groupIds) {
+        const group = groups.find((g) => g.id === gid);
+        if (!group) continue;
+        const key = `${task.id}:${gid}:task.sent`;
+
+        // ⛔ Idempotency: منع إرسال نفس الإشعار مرتين لنفس (المهمة، الجروب، الحدث)
+        const existing = outbox.find((o) => o.idempotencyKey === key);
+        if (existing && ['sent', 'dry_run', 'pending'].includes(existing.status)) continue;
+        if (existing) {
+          // فاشل/غير معد — يُعاد عبر زر Resend وليس تلقائياً هنا
+          continue;
+        }
+
+        const message = buildTaskMessage(task, group);
+        const payload = buildWebhookPayload(task, group, message);
+        const entryId = genId('n');
+        const entry: NotificationOutbox = {
+          id: entryId,
+          idempotencyKey: key,
+          taskId: task.id,
+          taskTitle: task.title,
+          groupId: gid,
+          groupName: group.name,
+          waTargetId: group.waTargetId ?? '',
+          event: 'task.sent',
+          status: 'pending',
+          message,
+          payload,
+          attempt: 1,
+          createdAt: new Date(),
+        };
+        setOutbox((list) => [entry, ...list]);
+
+        const result = await deliver(cfg, group, payload);
+        setOutbox((list) =>
+          list.map((o) =>
+            o.id === entryId
+              ? { ...o, status: result.status, error: result.error, sentAt: result.status === 'sent' ? new Date() : undefined }
+              : o,
+          ),
+        );
+        if (result.status === 'sent') summary.sent++;
+        else if (result.status === 'dry_run') summary.dryRun++;
+        else if (result.status === 'failed') summary.failed++;
+        else summary.configRequired++;
+      }
+      return summary;
+    },
+    [groups, outbox, notificationConfig],
+  );
+
+  const resendNotification: DemoCtx['resendNotification'] = useCallback(
+    async (outboxId) => {
+      const entry = outbox.find((o) => o.id === outboxId);
+      if (!entry) throw new Error('الإشعار غير موجود');
+      if (entry.status !== 'failed' && entry.status !== 'config_required') {
+        throw new Error('إعادة الإرسال متاحة فقط للحالات Failed أو Setup مطلوب');
+      }
+      const group = groups.find((g) => g.id === entry.groupId);
+      if (!group) throw new Error('المجموعة غير موجودة');
+
+      // إعادة بناء الرسالة ببيانات حالية (Target ID قد يكون اتحدّث)
+      const p = entry.payload.task as {
+        title: string; description: string | null; points: number; deadline: string | null;
+      };
+      const taskSnapshot: Task = {
+        id: entry.taskId,
+        title: p.title,
+        description: p.description ?? undefined,
+        deadline: p.deadline ? new Date(p.deadline) : null,
+        points: p.points,
+        status: 'active',
+        sentAt: entry.createdAt,
+        groupIds: [entry.groupId],
+      };
+      const message = buildTaskMessage(taskSnapshot, group);
+      const payload = { ...entry.payload, message, group: { ...(entry.payload.group as Record<string, unknown>), wa_target_id: group.waTargetId ?? null } };
+      const attempt = entry.attempt + 1;
+
+      setOutbox((list) =>
+        list.map((o) => (o.id === outboxId ? { ...o, status: 'pending', attempt, message, payload, waTargetId: group.waTargetId ?? '' } : o)),
+      );
+      const result = await deliver(notificationConfig, group, payload);
+      setOutbox((list) =>
+        list.map((o) =>
+          o.id === outboxId
+            ? { ...o, status: result.status, error: result.error, sentAt: result.status === 'sent' ? new Date() : undefined }
+            : o,
+        ),
+      );
+    },
+    [groups, outbox, notificationConfig],
+  );
+
   const value = useMemo<DemoCtx>(
     () => ({
       groups, members, tasks, assignments, history,
@@ -257,8 +437,12 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       groupStatsList: (from, to) => groupStatsOf(groups, members, tasks, assignments, from, to),
       weekWindow,
       updateAssignment, sendTask, cancelTask, closeTask, resetDemo, addMember, removeMember, addGroup,
+      updateGroupTarget, notificationConfig, saveNotificationConfig, outbox,
+      dispatchTaskNotifications, resendNotification,
     }),
-    [groups, members, tasks, assignments, history, updateAssignment, sendTask, cancelTask, closeTask, resetDemo, addMember, removeMember, addGroup],
+    [groups, members, tasks, assignments, history, updateAssignment, sendTask, cancelTask, closeTask,
+      resetDemo, addMember, removeMember, addGroup, updateGroupTarget, notificationConfig,
+      saveNotificationConfig, outbox, dispatchTaskNotifications, resendNotification],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

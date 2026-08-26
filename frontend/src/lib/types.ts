@@ -23,6 +23,8 @@ export interface Group {
   description?: string;
   channelType: string;
   channelConfig: Record<string, string>;
+  /** معرف جروب الواتساب المستهدف (JID) — مطلوب للإرسال الفعلي */
+  waTargetId?: string;
   status: GroupStatus;
   memberCount?: number; // مشتق
 }
@@ -78,6 +80,49 @@ export interface SendTaskInput {
   deadline: Date | null;
   points: number;
   groupIds: string[];
+}
+
+// ---------- نظام الإشعارات ----------
+export type NotificationStatus =
+  | 'pending'
+  | 'dry_run'
+  | 'sent'
+  | 'failed'
+  | 'config_required';
+
+export interface NotificationConfig {
+  webhookUrl: string;
+  apiKey: string;
+  /** Dry-Run: بناء الرسالة وتسجيلها بدون إرسال فعلي */
+  dryRun: boolean;
+}
+
+export interface NotificationOutbox {
+  id: string;
+  /** يمنع إرسال نفس الإشعار مرتين: taskId:groupId:event */
+  idempotencyKey: string;
+  taskId: string;
+  taskTitle: string;
+  groupId: string;
+  groupName: string;
+  waTargetId: string;
+  event: string;
+  status: NotificationStatus;
+  /** نص الرسالة الجاهز للإرسال (مستقل لكل Group) */
+  message: string;
+  /** الـ Payload الكامل المُرسل للـ Webhook */
+  payload: Record<string, unknown>;
+  error?: string;
+  attempt: number;
+  createdAt: Date;
+  sentAt?: Date;
+}
+
+export interface NotificationSummary {
+  sent: number;
+  dryRun: number;
+  failed: number;
+  configRequired: number;
 }
 
 export interface MemberStats {

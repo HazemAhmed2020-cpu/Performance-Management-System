@@ -11,7 +11,7 @@ import type { Task } from '@/lib/types';
 import { fmtDateTime, fmtDeadline } from '@/lib/utils';
 
 export default function TasksPage() {
-  const { groups, tasks, assignments, sendTask, cancelTask, closeTask } = useDemo();
+  const { groups, tasks, assignments, sendTask, cancelTask, closeTask, dispatchTaskNotifications } = useDemo();
   const { push } = useToast();
   const [filter, setFilter] = useState('all');
   const [sendOpen, setSendOpen] = useState(false);
@@ -154,9 +154,18 @@ export default function TasksPage() {
         onSend={(input) => {
           try {
             const res = sendTask(input);
-            push(`✅ أُرسلت "${input.title}" — ${res.created} سجلاً لأعضاء ${res.groupsCount} مجموعات`, 'success');
-            push(res.notified, 'info');
+            push(`✅ أُرسلت "${res.task.title}" — ${res.created} سجلاً لأعضاء ${res.groupsCount} مجموعات`, 'success');
             setSendOpen(false);
+            // 📢 توزيع الإشعارات: رسالة مستقلة لكل Group مستهدفة
+            dispatchTaskNotifications(res.task).then((s) => {
+              const parts: string[] = [];
+              if (s.sent) parts.push(`${s.sent} أُرسلت فعلياً ✓`);
+              if (s.dryRun) parts.push(`${s.dryRun} Dry-Run`);
+              if (s.configRequired) parts.push(`${s.configRequired} تحتاج إعداداً ⚙️`);
+              if (s.failed) parts.push(`${s.failed} فشلت ✕`);
+              if (parts.length === 0) parts.push('لا جديد — الإشعارات مسجلة مسبقاً (Idempotency)');
+              push(`🔔 إشعارات الجروبات: ${parts.join(' · ')}`, s.failed ? 'error' : 'info');
+            });
           } catch (e) {
             push(e instanceof Error ? e.message : 'خطأ', 'error');
           }
