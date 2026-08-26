@@ -33,11 +33,12 @@ create policy app_users_insert on public.app_users
 create policy app_users_update on public.app_users
   for update to authenticated using (public.is_admin()) with check (public.is_admin());
 
--- ============ groups: قراءة للجميع، كتابة للـ Admin فقط (D-03) ============
+-- ============ groups: قراءة وإضافة (إنشاء مجموعة) للجميع — التعديل/الأرشفة Admin فقط ============
 create policy groups_select on public.groups
   for select to authenticated using (true);
+-- الإضافة متاحة للأدمن والمشرف (تحديث قرار D-03 بتاريخ 2026-08-26)
 create policy groups_insert on public.groups
-  for insert to authenticated with check (public.is_admin());
+  for insert to authenticated with check (true);
 create policy groups_update on public.groups
   for update to authenticated using (public.is_admin()) with check (public.is_admin());
 

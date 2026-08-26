@@ -361,7 +361,7 @@
 | الجدول | SELECT | INSERT | UPDATE | ملاحظات |
 |---|---|---|---|---|
 | app_users | authenticated | **admin فقط** | **admin فقط** | Supervisor يرى الأسماء فقط (لعرض "من عدّل") |
-| groups | authenticated | **admin فقط** | **admin فقط** | Supervisor: قراءة فقط (D-03) |
+| groups | authenticated | authenticated *(إنشاء مجموعة — تحديث 2026-08-26: للأدمن والمشرف)* | **admin فقط** (تعديل/أرشفة) | Supervisor: قراءة + إضافة |
 | members / member_groups | authenticated | authenticated | authenticated | |
 | tasks / task_groups | authenticated | authenticated | authenticated | إنشاء/إغلاق/إلغاء عبر RPC فقط |
 | task_assignments | authenticated | عبر RPC أو admin | authenticated | الإدراج الجماعي عبر `send_task()` فقط |

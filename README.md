@@ -19,7 +19,7 @@
 ## القرارات المعتمدة
 - **D-01:** نقاط Late = كاملة (المحاسبة عبر On-Time Rate والتقارير)
 - **D-02:** قناة الإشعار = WhatsApp عبر n8n — **Evolution API self-hosted** (بدء Dry-Run)
-- **D-03:** Supervisor = صلاحية شاملة عدا Settings/المشرفين/الـ Groups
+- **D-03:** Supervisor = صلاحية شاملة عدا Settings/المشرفين + **إنشاء Group مسموح للأدمن والمشرف** (تحديث 2026-08-26 — التعديل/الأرشفة للأدمن فقط)
 - **Q-2:** تفعيل assignment_history ✅
 - الـ Stack: React + TypeScript + Supabase (Postgres + Auth + RLS) + n8n
 

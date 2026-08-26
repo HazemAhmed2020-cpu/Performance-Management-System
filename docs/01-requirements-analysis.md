@@ -69,7 +69,8 @@ React + TypeScript + Component-based UI، مع Supabase (PostgreSQL + Auth لل�
 
 | الصلاحية | Admin | Supervisor |
 |---|---|---|
-| إدارة Groups (إنشاء/تعديل/أرشفة) | ✅ | ❌ (عرض فقط) |
+| إنشاء Group جديد | ✅ | ✅ *(تحديث 2026-08-26)* |
+| تعديل/أرشفة Groups | ✅ | ❌ (عرض فقط) |
 | إدارة Members (إضافة/تعديل/أرشفة/عضويات) | ✅ | ✅ |
 | إنشاء وإرسال Tasks | ✅ | ✅ |
 | تحديث حالات الأعضاء في المهام + Notes | ✅ | ✅ |

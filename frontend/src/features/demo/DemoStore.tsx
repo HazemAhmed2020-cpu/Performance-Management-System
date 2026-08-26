@@ -39,13 +39,15 @@ interface DemoCtx {
   addMember: (input: { displayName: string; groupIds: string[]; status?: 'active' | 'inactive'; joinDate?: string }) => string;
   /** إزالة عضو نهائياً من الديمو مع كل سجلاته وتاريخه */
   removeMember: (memberId: string) => string;
+  /** إضافة مجموعة جديدة — متاحة للأدمن والمشرف */
+  addGroup: (input: { name: string; description?: string }) => string;
 }
 
 const Ctx = createContext<DemoCtx | null>(null);
 
 export function DemoProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const [groups] = useState<Group[]>(seedGroups);
+  const [groups, setGroups] = useState<Group[]>(seedGroups);
   const [members, setMembers] = useState<Member[]>(seedMembers);
   const [tasks, setTasks] = useState<Task[]>(seedTasks);
   const [assignments, setAssignments] = useState<TaskAssignment[]>(seedAssignments);
@@ -190,6 +192,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     setAssignments(seedAssignments);
     setHistory([]);
     setMembers(seedMembers);
+    setGroups(seedGroups);
   }, []);
 
   // ---------- إدارة الأعضاء (الأدمن والمشرف — الصلاحيات المحددة) ----------
@@ -220,6 +223,32 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     return m.displayName;
   }, [members]);
 
+  // ---------- إضافة مجموعة (الأدمن والمشرف) ----------
+  const addGroup: DemoCtx['addGroup'] = useCallback((input) => {
+    const name = input.name.trim();
+    if (!name) throw new Error('اسم المجموعة مطلوب');
+    if (
+      groups.some(
+        (g) => g.status === 'active' && g.name.trim().toLowerCase() === name.toLowerCase(),
+      )
+    ) {
+      throw new Error('توجد مجموعة نشطة بنفس الاسم');
+    }
+    const id = genId('g');
+    setGroups((list) => [
+      ...list,
+      {
+        id,
+        name,
+        description: input.description?.trim() || undefined,
+        channelType: 'whatsapp',
+        channelConfig: {},
+        status: 'active',
+      },
+    ]);
+    return name;
+  }, [groups]);
+
   const value = useMemo<DemoCtx>(
     () => ({
       groups, members, tasks, assignments, history,
@@ -227,9 +256,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       topContributors: (limit, from, to) => topContributorsOf(members, tasks, assignments, limit, from, to),
       groupStatsList: (from, to) => groupStatsOf(groups, members, tasks, assignments, from, to),
       weekWindow,
-      updateAssignment, sendTask, cancelTask, closeTask, resetDemo, addMember, removeMember,
+      updateAssignment, sendTask, cancelTask, closeTask, resetDemo, addMember, removeMember, addGroup,
     }),
-    [groups, members, tasks, assignments, history, updateAssignment, sendTask, cancelTask, closeTask, resetDemo, addMember, removeMember],
+    [groups, members, tasks, assignments, history, updateAssignment, sendTask, cancelTask, closeTask, resetDemo, addMember, removeMember, addGroup],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
