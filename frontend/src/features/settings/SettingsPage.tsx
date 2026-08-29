@@ -5,6 +5,7 @@ import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { useDemo } from '@/features/demo/DemoStore';
 import { useAuth } from '@/features/auth/AuthContext';
 import { addAccount, listAccounts, removeAccount, type DemoAccount } from '@/features/auth/api';
+import WhatsAppLinkCard from '@/features/settings/WhatsAppLinkCard';
 import { useToast } from '@/app/toast';
 import type { NotificationConfig } from '@/lib/types';
 
@@ -87,6 +88,9 @@ export default function SettingsPage() {
       <PageHeader title="Settings" subtitle="إعدادات النظام — متاحة للـ Admin فقط" />
 
       <div className="grid gap-6 lg:grid-cols-2">
+        {/* ربط الواتساب + الـ QR + التعبئة التلقائية (أدمن فقط) */}
+        <WhatsAppLinkCard />
+
         <Card className="space-y-4">
           <h2 className="font-bold text-slate-800">التفضيلات العامة</h2>
           <div>
