@@ -171,10 +171,37 @@ function cors(res) {
 }
 app.options('/send', (req, res) => { cors(res); res.sendStatus(204); });
 
-// ---- الإرسال ----
-app.post('/send', async (req, res) => {
-  cors(res);
-  if (req.header('x-api-key') !== apiKey) return res.status(401).json({ ok: false, error: 'API Key غير صحيح' });
+// ---- درع الحماية للإرسال ----
+const MSG_PREFIX = '📢 مهمة جديدة — فريق ';
+const MSG_SUFFIX = 'CTPM · نظام إدارة مهام وأداء الـ Community';
+const sendLog = []; // timestamps
+const perTarget = {}; // jid -> lastTs
+
+function guardSend(target, message) {
+  // 1) القالب الإجباري: رسالات المهام فقط — أي نص تاني مرفوض
+  if (typeof message !== 'string'
+    || !message.startsWith(MSG_PREFIX)
+    || !message.endsWith(MSG_SUFFIX)
+    || message.includes('http://') || message.includes('https://')
+    || message.length > 800) {
+    return 'محتوى مرفوض — مسموح فقط برسائل مهام النظام بالقالب الرسمي';
+  }
+  // 2) الأهداف: الجروبات الخمسة المستخرجة فقط — ممنوع أي رقم أو جروب خارجي
+  const allowed = (inviteResults || []).filter((r) => r.jid).map((r) => r.jid);
+  if (!allowed.includes(target)) return 'هدف غير مسموح — المسموح فقط جروبات المجتمع الخمسة';
+  // 3) حد الإرسال: 15 رسالة/5 دقائق + رسالة واحدة لكل جروب كل 30 ثانية
+  const now = Date.now();
+  while (sendLog.length && now - sendLog[0] > 5 * 60 * 1000) sendLog.shift();
+  if (sendLog.length >= 15) return 'تجاوزت حد الإرسال المؤقت — حاول بعد دقائق';
+  if (perTarget[target] && now - perTarget[target] < 30 * 1000) return 'إشعار هذا الجروب أُرسل للتو — انتظر 30 ثانية';
+  return null;
+}
+
+// ---- الإرسال (دالة مشتركة) ----
+async function handleSend(req, res, keyed) {
+  if (keyed && req.header('x-api-key') !== apiKey) {
+    return res.status(401).json({ ok: false, error: 'API Key غير صحيح' });
+  }
   const grp = req.body?.group || {};
   let target = grp.wa_target_id || req.body?.wa_target_id || null;
   const message = req.body?.message;
@@ -184,7 +211,14 @@ app.post('/send', async (req, res) => {
     target = (r && r.jid) || null;
   }
   if (!target) return res.status(400).json({ ok: false, error: 'لا يوجد معرف للجروب "' + (grp.name || '?') + '" — راجع الاستخراج في Settings' });
-  if (!isReady) return res.status(503).json({ ok: false, error: 'رقم الإرسال غير متصل — اربط رقم مخصص من Settings (أو أضف API الإرسال الخارجية)' });
+  const violation = guardSend(target, message);
+  if (violation) {
+    console.log('[wa] BLOCKED:', violation, '| target:', target);
+    return res.status(403).json({ ok: false, error: violation });
+  }
+  if (!isReady) return res.status(503).json({ ok: false, error: 'رقم الإرسال غير متصل — اربط الرقم من Settings' });
+  sendLog.push(Date.now());
+  perTarget[target] = Date.now();
   try {
     await sock.sendMessage(target, { text: message });
     console.log('[wa] sent →', target);
@@ -193,7 +227,12 @@ app.post('/send', async (req, res) => {
     console.error('[wa] send failed:', e.message);
     res.status(500).json({ ok: false, error: e.message });
   }
-});
+}
+
+// /send : للمسار الخارجي (يتطلب المفتاح) — /site-send : للموقع (الحماية بالدرع)
+app.post('/send', async (req, res) => { cors(res); return handleSend(req, res, true); });
+app.post('/site-send', async (req, res) => { cors(res); return handleSend(req, res, false); });
+app.options('/site-send', (req, res) => { cors(res); res.sendStatus(204); });
 
 app.get('/state', (req, res) => {
   cors(res);
@@ -204,7 +243,6 @@ app.get('/state', (req, res) => {
     isReady,
     senderLinked: isReady && oneShotDone,
     webhookUrl: `${req.protocol}://${host}/send`,
-    apiKey,
   });
 });
 

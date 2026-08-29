@@ -307,30 +307,21 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     cfg: NotificationConfig,
     payload: Record<string, unknown>,
   ): Promise<{ status: NotificationStatus; error?: string }> {
-    let url = cfg.webhookUrl.trim();
-    let key = cfg.apiKey.trim();
-    if (!url || !key) {
-      try {
-        const r = await fetch('/gateway/state');
-        const g = await r.json();
-        if (!url) url = '/gateway/send';
-        if (!key) key = g.apiKey as string;
-      } catch {
-        /* البوابة غير شغالة */
-      }
-    }
-    if (!url || !key) {
-      return { status: 'config_required', error: 'بوابة الإرسال غير متاحة — من Settings' };
-    }
     if (cfg.dryRun) return { status: 'dry_run' };
+    // مسار الموقع المحمي: بدون أي مفاتيح في المتصفح — الحماية بالقالب + القائمة البيضاء + حد الإرسال
+    const url = cfg.webhookUrl.trim() || '/gateway/site-send';
+    const key = cfg.apiKey.trim();
     try {
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Api-Key': key },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(key ? { 'X-Api-Key': key } : {}),
+        },
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        let msg = `الـ Webhook رد بـ HTTP ${res.status}`;
+        let msg = `بوابة الإرسال ردت بـ HTTP ${res.status}`;
         try {
           const j = await res.json();
           if (j.error) msg = String(j.error);

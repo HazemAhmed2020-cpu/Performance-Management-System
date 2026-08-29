@@ -10,7 +10,7 @@ import type { Group } from '@/lib/types';
  * - بعد الربط: تعبئة تلقائية للـ Webhook + API Key + JIDs للجروبات المطابقة
  */
 const STATE_URL = '/gateway/state';
-const SEND_URL = '/gateway/send';
+const SEND_URL = '/gateway/site-send';
 
 interface GatewayState {
   status: string;
@@ -59,7 +59,7 @@ export default function WhatsAppLinkCard() {
         targets++;
       }
     }
-    saveNotificationConfig({ webhookUrl: SEND_URL, apiKey: gw.apiKey, dryRun: false });
+    saveNotificationConfig({ webhookUrl: SEND_URL, apiKey: '', dryRun: false });
     push(
       `⚡ تم التفعيل التلقائي: Webhook + API Key${targets ? ` + ${targets} جروب Target` : ''} — جاهز للإرسال الحقيقي`,
       'success',
