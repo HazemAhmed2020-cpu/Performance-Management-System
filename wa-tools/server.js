@@ -1,20 +1,35 @@
 /**
- * WhatsApp Group JID Finder — يربط رقم واتساب (QR) ويعرض كل الجروبات بالـ JIDs
- * للقراءة فقط (سرد الجروبات) — لا يرسل أي رسائل.
- * الاستخدام المستهدف: تجيب الـ JID وتحطه في WhatsApp Target ID بتاع كل Group.
+ * WhatsApp Gateway + JID Finder
+ * - QR لربط الرقم (زي WhatsApp Web)
+ * - سرد كل الجروبات بالـ JIDs
+ * - POST /send : بوابة الإرسال الفعلية للموقع (تتحقق بـ X-Api-Key)
+ * رسايل المهام بتتبعت من نفس الرقم المربوط للجروبات المحددة فقط.
  */
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const QRCode = require('qrcode');
 
 const PORT = 3978;
 const app = express();
+app.use(express.json({ limit: '1mb' }));
+
+// ---- API Key ثابت (يُنشأ مرة ويُعرض بالصفحة) ----
+const API_KEY_FILE = path.join(__dirname, '.api-key');
+let apiKey;
+if (fs.existsSync(API_KEY_FILE)) {
+  apiKey = fs.readFileSync(API_KEY_FILE, 'utf8').trim();
+} else {
+  apiKey = crypto.randomBytes(16).toString('hex');
+  fs.writeFileSync(API_KEY_FILE, apiKey);
+}
 
 let qrDataUrl = null;
 let status = '⏳ جارٍ التشغيل…';
 let groups = [];
+let isReady = false;
 
 const client = new Client({
   authStrategy: new LocalAuth({ dataPath: path.join(__dirname, '.wwebjs_auth') }),
@@ -33,6 +48,7 @@ client.on('qr', async (qr) => {
 client.on('ready', async () => {
   status = '✅ تم الربط! جارٍ قراءة الجروبات…';
   qrDataUrl = null;
+  isReady = true;
   console.log('[wa] client ready — fetching groups');
   try {
     const chats = await client.getChats();
@@ -41,51 +57,111 @@ client.on('ready', async () => {
       .map((c) => ({ name: c.name || '(بدون اسم)', jid: c.id._serialized }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     fs.writeFileSync(path.join(__dirname, 'groups.json'), JSON.stringify(groups, null, 2));
-    status = `✅ تم! ${groups.length} جروب — انسخ الـ JID بتاع كل مجموعة`;
-    console.log(`[wa] ${groups.length} groups saved to groups.json`);
+    status = `✅ تم الربط! ${groups.length} جروب — انسخ الـ JID لكل مجموعة واضبط الموقع`;
+    console.log(`[wa] ${groups.length} groups saved`);
   } catch (e) {
     status = '❌ خطأ في قراءة الجروبات: ' + e.message;
   }
 });
 
 client.on('auth_failure', () => {
-  status = '❌ فشل الربط — حدّث الصفحة وجرب مسح QR جديد';
+  status = '❌ فشل الربط — حدّث الصفحة وامسح QR جديد';
 });
 
 client.on('disconnected', () => {
+  isReady = false;
   if (groups.length === 0) status = '⚠️ انقطع الاتصال — حدّث الصفحة وامسح الـ QR من جديد';
 });
 
 client.initialize();
 
+// ---- CORS (الموقع على بورت تاني بينادي على /send) ----
+function cors(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Api-Key');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
+}
+app.options('/send', (req, res) => { cors(res); res.sendStatus(204); });
+
+// ---- بوابة الإرسال: الموقع بينادي هنا عند Send Task ----
+app.post('/send', async (req, res) => {
+  cors(res);
+  if (req.header('x-api-key') !== apiKey) {
+    return res.status(401).json({ ok: false, error: 'API Key غير صحيح' });
+  }
+  const target = req.body?.group?.wa_target_id || req.body?.wa_target_id;
+  const message = req.body?.message;
+  if (!target || !message) {
+    return res.status(400).json({ ok: false, error: 'لا يوجد wa_target_id أو message في الطلب' });
+  }
+  if (!isReady) {
+    return res.status(503).json({ ok: false, error: 'الواتساب غير مربوط حالياً — افتح صفحة الأداة وامسح الـ QR' });
+  }
+  try {
+    await client.sendMessage(target, message);
+    console.log(`[wa] sent → ${target}`);
+    res.json({ ok: true, to: target });
+  } catch (e) {
+    console.error('[wa] send failed:', e.message);
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
 app.get('/state', (req, res) => {
-  res.json({ status, qr: qrDataUrl, count: groups.length, groups });
+  cors(res);
+  const host = req.get('host') || `localhost:${PORT}`;
+  res.json({
+    status,
+    qr: qrDataUrl,
+    count: groups.length,
+    groups,
+    isReady,
+    webhookUrl: `${req.protocol}://${host}/send`,
+    apiKey,
+  });
 });
 
 app.get('/', (req, res) => {
   res.send(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>WhatsApp Group JID Finder</title>
+  <title>WhatsApp Gateway — ربط الجروبات</title>
   <style>
-    body{font-family:Tahoma,Arial,sans-serif;background:#0b141a;color:#e9edef;margin:0;padding:24px;}
-    .card{max-width:720px;margin:0 auto;background:#111b21;border-radius:16px;padding:24px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+    body{font-family:Tahoma,Arial,sans-serif;background:#0b141a;color:#e9edef;margin:0;padding:24px}
+    .card{max-width:760px;margin:0 auto 16px;background:#111b21;border-radius:16px;padding:22px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
     h1{font-size:18px;margin:0 0 8px;color:#00a884}
-    #status{font-size:14px;margin-bottom:16px;color:#ccc}
+    h2{font-size:15px;margin:0 0 10px;color:#00a884}
+    #status{font-size:14px;margin-bottom:14px;color:#ccc}
     img{display:block;margin:0 auto;border-radius:12px;background:#fff;padding:8px}
     table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
     th,td{padding:8px 10px;text-align:right;border-bottom:1px solid #222d34}
     th{color:#00a884}
     .jid{direction:ltr;font-family:monospace;color:#7ab6ff;cursor:pointer}
     .jid:hover{text-decoration:underline}
-    .hint{font-size:12px;color:#888;margin-top:10px;line-height:1.7}
+    .hint{font-size:12px;color:#888;margin-top:10px;line-height:1.8}
+    .setup{background:#0d1f1a;border:1px solid #12503f;border-radius:12px;padding:14px;margin-top:14px}
+    .row{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+    .lbl{font-size:12px;color:#8fa;margin-left:4px;width:110px}
+    code{direction:ltr;font-family:monospace;font-size:12px;background:#071511;color:#7ab6ff;padding:6px 10px;border-radius:8px;flex:1;word-break:break-all}
+    button.cp{background:#00a884;color:#04120d;border:0;border-radius:8px;padding:6px 12px;font-weight:bold;cursor:pointer}
+    button.tst{background:transparent;color:#00a884;border:1px solid #00a884;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:12px}
+    .ok{color:#00d9a5}.err{color:#ff6b6b}
   </style></head><body>
   <div class="card">
-    <h1>🔎 WhatsApp Group JID Finder</h1>
+    <h1>🔎 WhatsApp Gateway — ربط الجروبات بالموقع</h1>
     <div id="status"></div>
     <div id="qr"></div>
     <div id="groups"></div>
-    <p class="hint">اضغط على أي JID لنسخه تلقائياً · الأداة تقرأ الجروبات فقط ولا ترسل شيئاً ·
-    الرقم المستخدم في المسح لازم يكون عضواً في الجروبات اللي عايز تشوفها</p>
+    <p class="hint">اضغط على أي JID لنسخه · زر «تجربة» يبعت رسالة اختبار للجروب ده فوراً ·
+    الرقم المربوط هو اللي هيبعت رسايل المهام · الأداة لا تقرأ محادثاتك</p>
+  </div>
+  <div class="card">
+    <h2>⚙️ إعدادات الموقع (Settings)</h2>
+    <div class="setup">
+      <div class="row"><span class="lbl">Webhook URL</span><code id="wbUrl">…</code><button class="cp" onclick="cp('wbUrl')">نسخ</button></div>
+      <div class="row"><span class="lbl">API Key</span><code id="apiKey">…</code><button class="cp" onclick="cp('apiKey')">نسخ</button></div>
+      <p class="hint">الصقهم في الموقع: <b>Settings ← تكامل n8n / WhatsApp</b> ثم «حفظ وتفعيل»
+      (ومتحددش Dry-Run) — وبعدها أي <b>Send Task</b> هيبعت رسالة حقيقية للجروبات المحددة فقط.</p>
+    </div>
   </div>
   <script>
     async function tick(){
@@ -93,16 +169,32 @@ app.get('/', (req, res) => {
         const s = await (await fetch('/state')).json();
         document.getElementById('status').textContent = s.status;
         document.getElementById('qr').innerHTML = s.qr ? '<img src="'+s.qr+'" alt="QR" width="300"/>' : '';
+        if(s.webhookUrl) document.getElementById('wbUrl').textContent = s.webhookUrl;
+        if(s.apiKey) document.getElementById('apiKey').textContent = s.apiKey;
         if(s.groups && s.groups.length){
           document.getElementById('groups').innerHTML =
-            '<table><tr><th>اسم الجروب</th><th>JID (اضغط للنسخ)</th></tr>' +
-            s.groups.map(g => '<tr><td>'+g.name+'</td><td class="jid" onclick="navigator.clipboard.writeText(\''+g.jid+'\');this.style.color=\\'#00d9a5\\'">'+g.jid+'</td></tr>').join('') +
+            '<table><tr><th>اسم الجروب</th><th>JID (اضغط للنسخ)</th><th></th></tr>' +
+            s.groups.map((g,i)=>'<tr><td>'+g.name+'</td>'+
+              '<td class="jid" onclick="navigator.clipboard.writeText(\''+g.jid+'\');this.style.color=\\'#00d9a5\\'">'+g.jid+'</td>'+
+              '<td><button class="tst" id="t'+i+'" onclick="testSend(\\''+g.jid+'\\','+i+')">تجربة</button></td></tr>').join('') +
             '</table>';
         }
       }catch(e){}
+    }
+    function cp(id){ navigator.clipboard.writeText(document.getElementById(id).textContent); }
+    async function testSend(jid,i){
+      const b=document.getElementById('t'+i); b.textContent='…';
+      try{
+        const r=await fetch('/send',{method:'POST',headers:{'Content-Type':'application/json','X-Api-Key':document.getElementById('apiKey').textContent},
+          body:JSON.stringify({group:{wa_target_id:jid},message:'✅ رسالة تجريبية من CTPM — الربط شغال'})});
+        const j=await r.json();
+        b.textContent=j.ok?'تم ✓':'فشل'; b.className=j.ok?'tst ok':'tst err';
+        if(!j.ok) alert('فشل: '+(j.error||r.status));
+      }catch(e){ b.textContent='فشل'; alert('فشل: '+e.message); }
+      setTimeout(()=>{b.textContent='تجربة';b.className='tst';},3000);
     }
     tick(); setInterval(tick, 3000);
   </script></body></html>`);
 });
 
-app.listen(PORT, '0.0.0.0', () => console.log(`[wa] JID Finder page on :${PORT}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`[wa] Gateway + JID Finder on :${PORT}`));

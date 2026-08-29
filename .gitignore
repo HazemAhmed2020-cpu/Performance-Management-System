@@ -17,3 +17,4 @@ Thumbs.db
 # WhatsApp session data (أسرار الربط — لا تُرفع أبداً)
 wa-tools/.wwebjs_auth/
 wa-tools/groups.json
+wa-tools/.api-key
