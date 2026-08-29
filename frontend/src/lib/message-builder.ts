@@ -5,10 +5,6 @@
 import type { Group, Task } from './types';
 import { fmtDeadline } from './utils';
 
-export function taskUrl(): string {
-  return `${window.location.origin}/tasks`;
-}
-
 export function buildTaskMessage(task: Task, group: Group): string {
   const lines = [
     `📢 مهمة جديدة — فريق ${group.name}`,
@@ -21,7 +17,6 @@ export function buildTaskMessage(task: Task, group: Group): string {
     `⭐ النقاط: ${task.points}`,
     `⏰ التسليم: ${task.deadline ? fmtDeadline(task.deadline) : 'بلا موعد محدد'}`,
     '',
-    `🔗 التفاصيل والمتابعة: ${taskUrl()}`,
     '━━━━━━━━━━━━━━━',
     'CTPM · نظام إدارة مهام وأداء الـ Community',
   );
@@ -43,7 +38,6 @@ export function buildWebhookPayload(
       description: task.description ?? null,
       points: task.points,
       deadline: task.deadline ? task.deadline.toISOString() : null,
-      url: taskUrl(),
     },
     group: {
       id: group.id,
