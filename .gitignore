@@ -18,3 +18,4 @@ Thumbs.db
 wa-tools/.wwebjs_auth/
 wa-tools/groups.json
 wa-tools/.api-key
+wa-tools/required.json

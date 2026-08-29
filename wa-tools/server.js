@@ -38,6 +38,14 @@ if (fs.existsSync(API_KEY_FILE)) {
 let qrDataUrl = null;
 let status = '⏳ جارٍ التشغيل…';
 let groups = [];
+// نتائج الروابط مباشرة (المصدر الحقيقي للـ JIDs — بدون أي مطابقة بالاسم)
+let inviteResults = [];
+
+function normJid(v) {
+  if (!v) return null;
+  if (typeof v === 'string') return v.includes('@') ? v : v + '@g.us';
+  return v._serialized || (v.id && v.id._serialized) || null;
+}
 let isReady = false;
 
 const client = new Client({
@@ -60,13 +68,25 @@ client.on('ready', async () => {
   isReady = true;
   console.log('[wa] client ready — joining required groups');
   try {
+    inviteResults = [];
     for (const g of INVITE_LINKS) {
+      let jid = null;
+      let actualName = null;
       try {
-        await client.joinGroupViaLink(g.link);
-        console.log('[wa] joined: ' + g.name);
+        const res = await client.joinGroupViaLink(g.link);
+        jid = normJid(res);
+        console.log('[wa] joined ' + g.name + ' -> ' + jid);
       } catch (e) {
-        console.log('[wa] join skip (' + g.name + '): ' + e.message);
+        try {
+          const info = await client.getInviteInfo(g.link);
+          jid = normJid(info && (info.id || info.gid));
+          actualName = (info && (info.subject || info.name)) || null;
+          console.log('[wa] invite-info ' + g.name + ' -> ' + jid);
+        } catch (e2) {
+          console.log('[wa] link fail (' + g.name + '): ' + (e2.message || e.message));
+        }
       }
+      inviteResults.push({ name: g.name, jid, actualName });
       await new Promise((r) => setTimeout(r, 2500));
     }
     status = '✅ تم الربط! جارٍ قراءة الجروبات…';
@@ -75,7 +95,13 @@ client.on('ready', async () => {
       .filter((c) => c.isGroup)
       .map((c) => ({ name: c.name || '(بدون اسم)', jid: c.id._serialized }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    const nameByJid = new Map(groups.map((x) => [x.jid, x.name]));
+    inviteResults = inviteResults.map((r) => ({
+      ...r,
+      actualName: r.actualName || (r.jid ? nameByJid.get(r.jid) || null : null),
+    }));
     fs.writeFileSync(path.join(__dirname, 'groups.json'), JSON.stringify(groups, null, 2));
+    fs.writeFileSync(path.join(__dirname, 'required.json'), JSON.stringify(inviteResults, null, 2));
     status = `✅ تم الربط! ${groups.length} جروب — انسخ الـ JID لكل مجموعة واضبط الموقع`;
     console.log(`[wa] ${groups.length} groups saved`);
   } catch (e) {
@@ -129,12 +155,9 @@ app.post('/send', async (req, res) => {
 app.get('/state', (req, res) => {
   cors(res);
   const host = req.get('host') || `localhost:${PORT}`;
-  const required = INVITE_LINKS.map((g) => {
-    const found = groups.find(
-      (x) => x.name.trim().toLowerCase() === g.name.trim().toLowerCase(),
-    ) || groups.find((x) => x.name.toLowerCase().includes(g.name.toLowerCase().split(' ')[0]));
-    return { name: g.name, jid: found ? found.jid : null };
-  });
+  const required = INVITE_LINKS.map(
+    (g) => inviteResults.find((r) => r.name === g.name) || { name: g.name, jid: null, actualName: null },
+  );
   res.json({
     status,
     qr: qrDataUrl,
