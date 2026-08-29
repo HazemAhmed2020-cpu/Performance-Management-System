@@ -11,13 +11,27 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     strictPort: true,
-    // السماح باستضافة المعاينة عبر البروكسي (بيئة Sandbox)
     allowedHosts: true,
+    // بوابة الواتساب على نفس النطاق (يمنع مشاكل Cross-origin في المعاينة)
+    proxy: {
+      '/gateway': {
+        target: 'http://localhost:3978',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/gateway/, ''),
+      },
+    },
   },
   preview: {
     host: '0.0.0.0',
     port: 5173,
     strictPort: true,
     allowedHosts: true,
+    proxy: {
+      '/gateway': {
+        target: 'http://localhost:3978',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/gateway/, ''),
+      },
+    },
   },
 });

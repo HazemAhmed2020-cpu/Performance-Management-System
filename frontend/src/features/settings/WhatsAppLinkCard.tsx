@@ -6,14 +6,11 @@ import type { Group } from '@/lib/types';
 
 /**
  * كارت ربط الواتساب داخل Settings (أدمن فقط):
- * - يعرض الـ QR مباشرة من البوابة (3978) لمسحه من الموبايل
+ * - يعرض الـ QR مباشرة من البوابة (عبر بروكسي نفس النطاق /gateway)
  * - بعد الربط: تعبئة تلقائية للـ Webhook + API Key + JIDs للجروبات المطابقة
  */
-function gatewayBase(): string {
-  const o = window.location.origin;
-  if (o.includes('5173-')) return o.replace('5173-', '3978-');
-  return 'http://localhost:3978';
-}
+const STATE_URL = '/gateway/state';
+const SEND_URL = '/gateway/send';
 
 interface GatewayState {
   status: string;
@@ -33,7 +30,7 @@ export default function WhatsAppLinkCard() {
 
   const poll = useCallback(async () => {
     try {
-      const res = await fetch(`${gatewayBase()}/state`);
+      const res = await fetch(STATE_URL);
       setGw(await res.json());
       setReachable(true);
     } catch {
@@ -61,7 +58,7 @@ export default function WhatsAppLinkCard() {
         targets++;
       }
     }
-    saveNotificationConfig({ webhookUrl: gw.webhookUrl, apiKey: gw.apiKey, dryRun: false });
+    saveNotificationConfig({ webhookUrl: SEND_URL, apiKey: gw.apiKey, dryRun: false });
     push(
       `⚡ تم التفعيل التلقائي: Webhook + API Key${targets ? ` + ${targets} جروب Target` : ''} — جاهز للإرسال الحقيقي`,
       'success',
