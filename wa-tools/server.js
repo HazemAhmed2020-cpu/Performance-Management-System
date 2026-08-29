@@ -15,6 +15,15 @@ const QRCode = require('qrcode');
 const PORT = 3978;
 const app = express();
 app.use(express.json({ limit: '1mb' }));
+// ---- الجروبات المطلوبة للموقع (روابط الدعوة) — انضمام تلقائي بعد الربط ----
+const INVITE_LINKS = [
+  { name: 'Graphic Design', link: 'https://chat.whatsapp.com/DxaWHnJO4sGH0j8PQpB7hu' },
+  { name: 'Video Editing', link: 'https://chat.whatsapp.com/GtM5TuQc22e3REthGNE0XQ' },
+  { name: 'Media Coverage and Photography', link: 'https://chat.whatsapp.com/Eo0gtRRPg9N7HkmJoBRumk' },
+  { name: 'Media Core Team', link: 'https://chat.whatsapp.com/LIzXptvlgvaCiku9DiddiG' },
+  { name: 'Social Media Management and Content creation', link: 'https://chat.whatsapp.com/Ik4mMLF3wvW6fXpsbGYzvV' },
+];
+
 
 // ---- API Key ثابت (يُنشأ مرة ويُعرض بالصفحة) ----
 const API_KEY_FILE = path.join(__dirname, '.api-key');
@@ -46,11 +55,21 @@ client.on('qr', async (qr) => {
 });
 
 client.on('ready', async () => {
-  status = '✅ تم الربط! جارٍ قراءة الجروبات…';
+  status = '✅ تم الربط! جارٍ الانضمام للجروبات المطلوبة…';
   qrDataUrl = null;
   isReady = true;
-  console.log('[wa] client ready — fetching groups');
+  console.log('[wa] client ready — joining required groups');
   try {
+    for (const g of INVITE_LINKS) {
+      try {
+        await client.joinGroupViaLink(g.link);
+        console.log('[wa] joined: ' + g.name);
+      } catch (e) {
+        console.log('[wa] join skip (' + g.name + '): ' + e.message);
+      }
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+    status = '✅ تم الربط! جارٍ قراءة الجروبات…';
     const chats = await client.getChats();
     groups = chats
       .filter((c) => c.isGroup)
@@ -110,11 +129,18 @@ app.post('/send', async (req, res) => {
 app.get('/state', (req, res) => {
   cors(res);
   const host = req.get('host') || `localhost:${PORT}`;
+  const required = INVITE_LINKS.map((g) => {
+    const found = groups.find(
+      (x) => x.name.trim().toLowerCase() === g.name.trim().toLowerCase(),
+    ) || groups.find((x) => x.name.toLowerCase().includes(g.name.toLowerCase().split(' ')[0]));
+    return { name: g.name, jid: found ? found.jid : null };
+  });
   res.json({
     status,
     qr: qrDataUrl,
     count: groups.length,
     groups,
+    required,
     isReady,
     webhookUrl: `${req.protocol}://${host}/send`,
     apiKey,
@@ -150,6 +176,7 @@ app.get('/', (req, res) => {
     <h1>🔎 WhatsApp Gateway — ربط الجروبات بالموقع</h1>
     <div id="status"></div>
     <div id="qr"></div>
+    <div id="required"></div>
     <div id="groups"></div>
     <p class="hint">اضغط على أي JID لنسخه · زر «تجربة» يبعت رسالة اختبار للجروب ده فوراً ·
     الرقم المربوط هو اللي هيبعت رسايل المهام · الأداة لا تقرأ محادثاتك</p>
@@ -171,6 +198,15 @@ app.get('/', (req, res) => {
         document.getElementById('qr').innerHTML = s.qr ? '<img src="'+s.qr+'" alt="QR" width="300"/>' : '';
         if(s.webhookUrl) document.getElementById('wbUrl').textContent = s.webhookUrl;
         if(s.apiKey) document.getElementById('apiKey').textContent = s.apiKey;
+        if(s.required && s.required.length){
+          document.getElementById('required').innerHTML =
+            '<h2>📌 الجروبات المطلوبة للموقع (اضغط للنسخ)</h2><table>' +
+            s.required.map(r=>'<tr><td>'+r.name+'</td><td>'+
+              (r.jid
+                ? '<span class="jid" onclick="navigator.clipboard.writeText(\''+r.jid+'\');this.style.color=\'#00d9a5\'">'+r.jid+'</span>'
+                : '<span style="color:#c88">هيظهر بعد مسح الـ QR والانضمام التلقائي</span>')+
+              '</td></tr>').join('') + '</table>';
+        }
         if(s.groups && s.groups.length){
           document.getElementById('groups').innerHTML =
             '<table><tr><th>اسم الجروب</th><th>JID (اضغط للنسخ)</th><th></th></tr>' +

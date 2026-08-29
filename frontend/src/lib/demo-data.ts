@@ -22,9 +22,9 @@ export const at = (daysOffset: number, hour = 12): Date => {
 export const seedGroups: Group[] = [
   { id: 'g-design', name: 'Graphic Design', description: 'فريق التصميم الجرافيكي', channelType: 'whatsapp', channelConfig: {}, status: 'active' },
   { id: 'g-video', name: 'Video Editing', description: 'فريق المونتاج والموشن', channelType: 'whatsapp', channelConfig: {}, status: 'active' },
-  { id: 'g-social', name: 'Social Media Management', description: 'إدارة منصات التواصل', channelType: 'whatsapp', channelConfig: {}, status: 'active' },
-  { id: 'g-photo', name: 'Photography', description: 'فريق التصوير', channelType: 'whatsapp', channelConfig: {}, status: 'active' },
-  { id: 'g-core', name: 'Media Core', description: 'القيادة والتنسيق الإعلامي', channelType: 'whatsapp', channelConfig: {}, status: 'active' },
+  { id: 'g-social', name: 'Social Media Management and Content creation', description: 'إدارة منصات التواصل وصناعة المحتوى', channelType: 'whatsapp', channelConfig: {}, status: 'active' },
+  { id: 'g-photo', name: 'Media Coverage and Photography', description: 'التغطية الإعلامية والتصوير', channelType: 'whatsapp', channelConfig: {}, status: 'active' },
+  { id: 'g-core', name: 'Media Core Team', description: 'القيادة والتنسيق الإعلامي', channelType: 'whatsapp', channelConfig: {}, status: 'active' },
 ];
 
 export const seedMembers: Member[] = [
