@@ -301,31 +301,49 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     setNotificationConfig(cfg);
   }, []);
 
-  /** التسليم الفعلي: يحدد الحالة النهائية حسب الإعداد والـ Target ID */
+  /** التسليم الفعلي — يكتشف بوابة الإرسال تلقائياً (نفس النطاق) لو ما كانت محفوظة محلياً
+   *  كده أي مشرف يبعت Task توصله للجروبات حتى من غير ما يفتح Settings */
   async function deliver(
     cfg: NotificationConfig,
-    group: Group,
     payload: Record<string, unknown>,
   ): Promise<{ status: NotificationStatus; error?: string }> {
-    if (!cfg.webhookUrl.trim() || !cfg.apiKey.trim()) {
-      return { status: 'config_required', error: 'Webhook URL و API Key غير مضبوطين — من Settings' };
+    let url = cfg.webhookUrl.trim();
+    let key = cfg.apiKey.trim();
+    if (!url || !key) {
+      try {
+        const r = await fetch('/gateway/state');
+        const g = await r.json();
+        if (!url) url = '/gateway/send';
+        if (!key) key = g.apiKey as string;
+      } catch {
+        /* البوابة غير شغالة */
+      }
+    }
+    if (!url || !key) {
+      return { status: 'config_required', error: 'بوابة الإرسال غير متاحة — من Settings' };
     }
     if (cfg.dryRun) return { status: 'dry_run' };
-    if (!group.waTargetId?.trim()) {
-      return { status: 'config_required', error: `WhatsApp Target ID غير محدد لمجموعة "${group.name}" — يُضبط من صفحة Groups` };
-    }
     try {
-      const res = await fetch(cfg.webhookUrl.trim(), {
+      const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Api-Key': cfg.apiKey.trim() },
+        headers: { 'Content-Type': 'application/json', 'X-Api-Key': key },
         body: JSON.stringify(payload),
       });
-      if (!res.ok) return { status: 'failed', error: `الـ Webhook رد بـ HTTP ${res.status}` };
+      if (!res.ok) {
+        let msg = `الـ Webhook رد بـ HTTP ${res.status}`;
+        try {
+          const j = await res.json();
+          if (j.error) msg = String(j.error);
+        } catch {
+          /* رد غير JSON */
+        }
+        return { status: 'failed', error: msg };
+      }
       return { status: 'sent' };
     } catch (e) {
       return {
         status: 'failed',
-        error: `فشل الاتصال بالـ Webhook: ${e instanceof Error ? e.message : 'خطأ شبكة/CORS'}`,
+        error: `فشل الاتصال ببوابة الإرسال: ${e instanceof Error ? e.message : 'خطأ شبكة'}`,
       };
     }
   }
@@ -368,7 +386,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         };
         setOutbox((list) => [entry, ...list]);
 
-        const result = await deliver(cfg, group, payload);
+        const result = await deliver(cfg, payload);
         setOutbox((list) =>
           list.map((o) =>
             o.id === entryId
@@ -417,7 +435,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       setOutbox((list) =>
         list.map((o) => (o.id === outboxId ? { ...o, status: 'pending', attempt, message, payload, waTargetId: group.waTargetId ?? '' } : o)),
       );
-      const result = await deliver(notificationConfig, group, payload);
+      const result = await deliver(notificationConfig, payload);
       setOutbox((list) =>
         list.map((o) =>
           o.id === outboxId

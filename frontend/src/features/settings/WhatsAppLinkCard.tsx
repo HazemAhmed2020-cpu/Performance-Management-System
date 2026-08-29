@@ -20,6 +20,7 @@ interface GatewayState {
   required: Array<{ name: string; jid: string | null }>;
   webhookUrl: string;
   apiKey: string;
+  senderLinked?: boolean;
 }
 
 export default function WhatsAppLinkCard() {
@@ -68,20 +69,29 @@ export default function WhatsAppLinkCard() {
   const linked = !!gw?.isReady;
   const allJids = (gw?.required ?? []).every((r) => r.jid) && (gw?.required ?? []).length > 0;
   const extracted = allJids && !linked;
+  const senderLinked = !!gw?.senderLinked;
 
   return (
     <Card className="space-y-4 md:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold text-slate-800">📲 ربط WhatsApp — استخراج آمن لمرة واحدة</h2>
-        <Badge tone={reachable === false ? 'rose' : extracted ? 'green' : 'amber'}>
-          {reachable === false ? 'البوابة غير شغالة' : extracted ? 'تم الاستخراج ✅ · الحساب غير مربوط' : linked ? 'استخراج جارٍ…' : 'في انتظار المسح'}
+        <Badge tone={reachable === false ? 'rose' : senderLinked ? 'green' : extracted ? 'green' : 'amber'}>
+          {reachable === false
+            ? 'البوابة غير شغالة'
+            : senderLinked
+              ? '🟢 الإرسال مفعّل — مهام المشرفين توصل تلقائياً'
+              : extracted
+                ? 'تم الاستخراج ✅ · حسابك غير مربوط'
+                : linked
+                  ? 'استخراج جارٍ…'
+                  : 'في انتظار المسح'}
         </Badge>
       </div>
 
       <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800">
-        🔒 <b>وضع الخصوصية:</b> الربط بيتتم مرة واحدة فقط لاستخراج معرفات الجروبات (JIDs) من
-        الروابط — وبمجرد الاكتمال <b>بيتلغى ربط الحساب نهائياً</b> وبيتمسح من السيرفر.
-        حسابك مش بيفضل متوصل، ومحدش يقدر يقرأ أو يبعت منه — حتى الأدمن.
+        🔒 <b>وضع الخصوصية:</b> حسابك الشخصي اتوصل مرة واحدة لاستخراج معرفات الجروبات فقط ثم
+        <b> اتلغى ربطه نهائياً</b>. للإرسال التلقائي (أي مشرف يعمل Task توصل الجروب) يُربط
+        <b> رقم مخصص للمجتمع</b> من تحت — يظل متصلاً للإرسال فقط، والمشرفون لا يرون شيئاً عنه.
       </p>
 
       {reachable === false && (
@@ -125,10 +135,26 @@ export default function WhatsAppLinkCard() {
           <Button variant="primary" fullWidth onClick={autoFill}>
             ⚡ تعبئة تلقائية للجروبات في الموقع
           </Button>
-          <p className="text-xs leading-relaxed text-slate-400">
-            الزر ده بيعبّي WhatsApp Target لكل جروب من المعرفات المُستخرجة.
-            الإرسال الفعلي للجروبات محتاج <b>API الإرسال</b> (القطعة الوحيدة الناقصة) — تُضاف في Settings لحظة توفرها.
-          </p>
+
+          {/* حالة رقم الإرسال المخصص */}
+          {senderLinked ? (
+            <p className="rounded-lg bg-emerald-100 px-3 py-2 text-sm font-medium text-emerald-800">
+              🟢 رقم الإرسال متصل — أي Send Task من أي مشرف بيوصل الجروبات المحددة تلقائياً
+            </p>
+          ) : (
+            <div className="flex flex-col items-center gap-2 rounded-xl bg-slate-50 p-3">
+              {gw?.qr ? (
+                <img src={gw.qr} alt="Sender QR" className="rounded-lg bg-white p-2 shadow" width={210} height={210} />
+              ) : (
+                <div className="h-[210px] w-[210px] animate-pulse rounded-lg bg-slate-200" />
+              )}
+              <p className="text-center text-xs leading-relaxed text-slate-600">
+                لتفعيل الإرسال التلقائي: امسح الـ QR ده <b>برقم واتساب مخصص للمجتمع</b> (مش حسابك الشخصي) —
+                الرقم ده يفضل متصلاً وبيبعت رسايل المهام للجروبات فقط، ومحدش يقدر يقرأ منه أي حاجة
+              </p>
+              <p className="text-[11px] text-slate-400">{gw?.status}</p>
+            </div>
+          )}
         </div>
       )}
 

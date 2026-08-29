@@ -63,19 +63,16 @@ async function startSock() {
   sock.ev.on('connection.update', async (u) => {
     const { connection, lastDisconnect, qr } = u;
     if (qr) {
-      if (oneShotDone) {
-        status = '🔒 الـ JIDs محفوظة والحساب غير مربوط — لا حاجة لأي مسح. (لإعادة الاستخراج: امسح required.json)';
-        return;
-      }
       qrDataUrl = await QRCode.toDataURL(qr, { width: 340, margin: 1 });
-      status = '📱 اسحب الـ QR من الواتساب (الإعدادات ← الأجهزة المرتبطة ← ربط جهاز)';
+      status = oneShotDone
+        ? '📤 وضع الإرسال: امسح الـ QR برقم مخصص للمجتمع (مش حسابك الشخصي) — يظل متصلاً لإيصال إشعارات المهام تلقائياً'
+        : '📱 اسحب الـ QR من الواتساب (الإعدادات ← الأجهزة المرتبطة ← ربط جهاز)';
     }
     if (connection === 'open') {
       isReady = true;
       qrDataUrl = null;
       if (oneShotDone) {
-        status = '🔒 الـ JIDs محفوظة من قبل — لا حاجة للربط. (لإعادة الاستخراج: امسح required.json)';
-        setTimeout(async () => { try { await sock.logout(); } catch (e) { try { sock.end(undefined); } catch (e2) {} } }, 1500);
+        status = '🟢 رقم الإرسال متصل — أي Send Task (من الأدمن أو أي مشرف) يصل الجروبات المحددة تلقائياً';
         return;
       }
       status = '✅ تم الربط! جارٍ استخراج الجروبات ثم سيُلغى الربط تلقائياً…';
@@ -178,10 +175,16 @@ app.options('/send', (req, res) => { cors(res); res.sendStatus(204); });
 app.post('/send', async (req, res) => {
   cors(res);
   if (req.header('x-api-key') !== apiKey) return res.status(401).json({ ok: false, error: 'API Key غير صحيح' });
-  const target = req.body?.group?.wa_target_id || req.body?.wa_target_id;
+  const grp = req.body?.group || {};
+  let target = grp.wa_target_id || req.body?.wa_target_id || null;
   const message = req.body?.message;
-  if (!target || !message) return res.status(400).json({ ok: false, error: 'لا يوجد wa_target_id أو message' });
-  if (!isReady) return res.status(503).json({ ok: false, error: 'وضع الخصوصية: الحساب غير مربوط — الإرسال يحتاج API الإرسال (قطعة وحيدة ناقصة)' });
+  if (!message) return res.status(400).json({ ok: false, error: 'لا يوجد message في الطلب' });
+  if (!target) {
+    const r = (inviteResults || []).find((x) => x.name === grp.name);
+    target = (r && r.jid) || null;
+  }
+  if (!target) return res.status(400).json({ ok: false, error: 'لا يوجد معرف للجروب "' + (grp.name || '?') + '" — راجع الاستخراج في Settings' });
+  if (!isReady) return res.status(503).json({ ok: false, error: 'رقم الإرسال غير متصل — اربط رقم مخصص من Settings (أو أضف API الإرسال الخارجية)' });
   try {
     await sock.sendMessage(target, { text: message });
     console.log('[wa] sent →', target);
@@ -199,6 +202,7 @@ app.get('/state', (req, res) => {
     status, qr: qrDataUrl, count: groups.length, groups,
     required: inviteResults.length ? inviteResults : INVITE_LINKS.map((g) => ({ name: g.name, jid: null, actualName: null })),
     isReady,
+    senderLinked: isReady && oneShotDone,
     webhookUrl: `${req.protocol}://${host}/send`,
     apiKey,
   });
