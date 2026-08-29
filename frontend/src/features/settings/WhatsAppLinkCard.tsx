@@ -66,17 +66,23 @@ export default function WhatsAppLinkCard() {
   }
 
   const linked = !!gw?.isReady;
-  const allJids = (gw?.required ?? []).every((r) => r.jid);
-  const canAutoFill = linked && allJids;
+  const allJids = (gw?.required ?? []).every((r) => r.jid) && (gw?.required ?? []).length > 0;
+  const extracted = allJids && !linked;
 
   return (
     <Card className="space-y-4 md:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold text-slate-800">📲 ربط WhatsApp — من هنا مباشرة</h2>
-        <Badge tone={reachable === false ? 'rose' : linked ? 'green' : 'amber'}>
-          {reachable === false ? 'البوابة غير شغالة' : linked ? 'مربوط ✅' : 'في انتظار المسح'}
+        <h2 className="font-bold text-slate-800">📲 ربط WhatsApp — استخراج آمن لمرة واحدة</h2>
+        <Badge tone={reachable === false ? 'rose' : extracted ? 'green' : 'amber'}>
+          {reachable === false ? 'البوابة غير شغالة' : extracted ? 'تم الاستخراج ✅ · الحساب غير مربوط' : linked ? 'استخراج جارٍ…' : 'في انتظار المسح'}
         </Badge>
       </div>
+
+      <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800">
+        🔒 <b>وضع الخصوصية:</b> الربط بيتتم مرة واحدة فقط لاستخراج معرفات الجروبات (JIDs) من
+        الروابط — وبمجرد الاكتمال <b>بيتلغى ربط الحساب نهائياً</b> وبيتمسح من السيرفر.
+        حسابك مش بيفضل متوصل، ومحدش يقدر يقرأ أو يبعت منه — حتى الأدمن.
+      </p>
 
       {reachable === false && (
         <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
@@ -84,7 +90,7 @@ export default function WhatsAppLinkCard() {
         </p>
       )}
 
-      {reachable && !linked && (
+      {reachable && !allJids && (
         <div className="flex flex-col items-center gap-3 rounded-xl bg-slate-50 p-4">
           {gw?.qr ? (
             <img src={gw.qr} alt="WhatsApp QR" className="rounded-xl bg-white p-2 shadow" width={280} height={280} />
@@ -98,10 +104,10 @@ export default function WhatsAppLinkCard() {
         </div>
       )}
 
-      {linked && (
+      {reachable && allJids && (
         <div className="space-y-3">
           <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
-            ✅ الرقم مربوط — {gw?.groups.length ?? 0} جروب متاح. الجروبات المطلوبة:
+            {extracted ? '🔒 الجروبات مُستخرجة والحساب غير مربوط (آمن).' : '⏳ جارٍ الاستخراج…'} الجروبات المطلوبة:
             <ul className="mt-2 space-y-1">
               {(gw?.required ?? []).map((r) => (
                 <li key={r.name} className="flex items-center justify-between gap-2 text-xs">
@@ -109,23 +115,20 @@ export default function WhatsAppLinkCard() {
                   {r.jid ? (
                     <span dir="ltr" className="font-mono text-slate-500">{r.jid}</span>
                   ) : (
-                    <span className="text-amber-600">لم يتم العثور عليه بعد…</span>
+                    <span className="text-amber-600">جارٍ…</span>
                   )}
                 </li>
               ))}
             </ul>
           </div>
 
-          <Button variant="primary" fullWidth disabled={!canAutoFill} onClick={autoFill}>
-            {canAutoFill ? '⚡ تعبئة تلقائية + تفعيل الإرسال الحقيقي' : 'استني كل الجروبات تظهر…'}
+          <Button variant="primary" fullWidth onClick={autoFill}>
+            ⚡ تعبئة تلقائية للجروبات في الموقع
           </Button>
-
-          {canAutoFill && (
-            <p className="text-xs leading-relaxed text-slate-400">
-              الزر ده هيحط الـ Webhook + API Key ويشيل الـ Dry-Run ويعبّي WhatsApp Target لكل جروب
-              مطابق بالاسم — كل حاجة جاهزة من غير نسخ ولصق.
-            </p>
-          )}
+          <p className="text-xs leading-relaxed text-slate-400">
+            الزر ده بيعبّي WhatsApp Target لكل جروب من المعرفات المُستخرجة.
+            الإرسال الفعلي للجروبات محتاج <b>API الإرسال</b> (القطعة الوحيدة الناقصة) — تُضاف في Settings لحظة توفرها.
+          </p>
         </div>
       )}
 

@@ -40,6 +40,15 @@ let inviteResults = [];     // [{name, jid, actualName}]
 let isReady = false;
 let sock = null;
 
+// النتائج المحفوظة دايمة — تفضل بعد فصل الربط وإعادة التشغيل
+try {
+  if (fs.existsSync(path.join(__dirname, 'required.json'))) {
+    inviteResults = JSON.parse(fs.readFileSync(path.join(__dirname, 'required.json'), 'utf8'));
+  }
+} catch (e) { /* تبدأ من جديد */ }
+
+let oneShotDone = inviteResults.length > 0 && inviteResults.every((r) => r.jid);
+
 async function startSock() {
   const { state, saveCreds } = await useMultiFileAuthState(path.join(__dirname, '.baileys_auth'));
   const { version } = await fetchLatestWaWebVersion().catch(() => ({ version: [2, 3000, 1023734387] }));
@@ -54,14 +63,23 @@ async function startSock() {
   sock.ev.on('connection.update', async (u) => {
     const { connection, lastDisconnect, qr } = u;
     if (qr) {
+      if (oneShotDone) {
+        status = '🔒 الـ JIDs محفوظة والحساب غير مربوط — لا حاجة لأي مسح. (لإعادة الاستخراج: امسح required.json)';
+        return;
+      }
       qrDataUrl = await QRCode.toDataURL(qr, { width: 340, margin: 1 });
       status = '📱 اسحب الـ QR من الواتساب (الإعدادات ← الأجهزة المرتبطة ← ربط جهاز)';
     }
     if (connection === 'open') {
       isReady = true;
       qrDataUrl = null;
-      status = '✅ تم الربط! جارٍ قراءة الجروبات…';
-      refreshGroups().catch(() => {});
+      if (oneShotDone) {
+        status = '🔒 الـ JIDs محفوظة من قبل — لا حاجة للربط. (لإعادة الاستخراج: امسح required.json)';
+        setTimeout(async () => { try { await sock.logout(); } catch (e) { try { sock.end(undefined); } catch (e2) {} } }, 1500);
+        return;
+      }
+      status = '✅ تم الربط! جارٍ استخراج الجروبات ثم سيُلغى الربط تلقائياً…';
+      oneShotFlow();
     }
     if (connection === 'close') {
       isReady = false;
@@ -107,6 +125,7 @@ async function refreshGroups() {
   status = remaining === 0
     ? '✅ كل الجروبات الخمسة جاهزة!'
     : `✅ مربوط — ${groups.length} جروب متاح، وجارٍ حل ${remaining} من الروابط…`;
+  fs.writeFileSync(path.join(__dirname, 'required.json'), JSON.stringify(inviteResults, null, 2));
   // محاولة انضمام للمفقودين (خارج الحجب — بيفشل بهدوء لو الرقم عضو أصلاً)
   for (const g of INVITE_LINKS) {
     const r = inviteResults.find((x) => x.name === g.name);
@@ -121,16 +140,29 @@ async function refreshGroups() {
   }
 }
 
-// دورة تحديث كل 20 ثانية (مزامنة + حل + انضمام) لحد ما الخمسة يكتملوا
-let busy = false;
-setInterval(async () => {
-  if (!isReady || busy) return;
-  busy = true;
-  try {
-    await refreshGroups();
-    if (inviteResults.every((r) => r.jid)) busy = 'done' && false; // يستمر بأمان
-  } finally { busy = false; }
-}, 20000);
+// وضع الخصوصية: استخراج الـ JIDs ثم إلغاء الربط نهائياً ومسح الجلسة
+async function oneShotFlow() {
+  for (let attempt = 1; attempt <= 8 && isReady; attempt++) {
+    try {
+      await refreshGroups();
+    } catch (e) { /* نكمل المحاولات */ }
+    fs.writeFileSync(path.join(__dirname, 'required.json'), JSON.stringify(inviteResults, null, 2));
+    const remaining = inviteResults.filter((r) => !r.jid).length;
+    if (remaining === 0) break;
+    status = `✅ مربوط — باقي ${remaining} جروب (محاولة ${attempt}/8)… سيُلغى الربط تلقائياً بعد الاكتمال`;
+    await new Promise((r) => setTimeout(r, 15000));
+  }
+  const remaining = inviteResults.filter((r) => !r.jid).length;
+  // فصل نهائي + مسح بيانات الجلسة من الديسك (الخصوصية أولاً)
+  try { await sock.logout(); } catch (e) { try { sock.end(undefined); } catch (e2) {} }
+  isReady = false;
+  fs.rmSync(path.join(__dirname, '.baileys_auth'), { recursive: true, force: true });
+  oneShotDone = inviteResults.every((r) => r.jid);
+  status = remaining === 0
+    ? '🔒 تم استخراج كل الـ JIDs — وأُلغي ربط الحساب نهائياً. حسابك غير متصل بأي جهاز الآن.'
+    : `🔒 أُلغي الربط — استُخرج ${5 - remaining}/5. للباقي: امسح الـ QR مرة أخرى.`;
+  console.log('[wa] one-shot complete & logged out. remaining:', remaining);
+}
 
 startSock();
 
@@ -149,7 +181,7 @@ app.post('/send', async (req, res) => {
   const target = req.body?.group?.wa_target_id || req.body?.wa_target_id;
   const message = req.body?.message;
   if (!target || !message) return res.status(400).json({ ok: false, error: 'لا يوجد wa_target_id أو message' });
-  if (!isReady) return res.status(503).json({ ok: false, error: 'الواتساب غير مربوط — افتح الإعدادات وامسح الـ QR' });
+  if (!isReady) return res.status(503).json({ ok: false, error: 'وضع الخصوصية: الحساب غير مربوط — الإرسال يحتاج API الإرسال (قطعة وحيدة ناقصة)' });
   try {
     await sock.sendMessage(target, { text: message });
     console.log('[wa] sent →', target);
