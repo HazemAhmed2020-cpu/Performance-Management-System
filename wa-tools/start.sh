@@ -1,16 +1,11 @@
 #!/usr/bin/env bash
-# WhatsApp JID Finder — تشغيل مرن (يثبّت الاعتماديات و Chromium لو البيئة صفرتها)
+# WhatsApp Gateway (Baileys — بدون متصفح) — يثبّت الاعتماديات لو البيئة صفرتها
 set -euo pipefail
 cd "$(dirname "$0")"
 
-if [ ! -d node_modules/whatsapp-web.js ]; then
+if ! node -e "require('@whiskeysockets/baileys')" >/dev/null 2>&1; then
   echo "[wa-tools] تثبيت الاعتماديات…"
-  PUPPETEER_SKIP_DOWNLOAD=1 npm install --no-audit --no-fund
-fi
-
-if ! command -v chromium >/dev/null 2>&1; then
-  echo "[wa-tools] تثبيت Chromium…"
-  sudo apt-get update -qq && sudo apt-get install -y -qq chromium
+  npm install --no-audit --no-fund
 fi
 
 exec node server.js
