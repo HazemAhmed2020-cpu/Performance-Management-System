@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Badge, Button, Card, Input, PageHeader, ProgressBar, Textarea } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { useDemo } from '@/features/demo/DemoStore';
+import { useAuth } from '@/features/auth/AuthContext';
 import { useToast } from '@/app/toast';
 import type { Group } from '@/lib/types';
 import { pctText } from '@/lib/utils';
@@ -10,6 +11,9 @@ import { pctText } from '@/lib/utils';
 export default function GroupsPage() {
   const { groups, groupStatsList, addGroup, updateGroupTarget } = useDemo();
   const { push } = useToast();
+  const { user } = useAuth();
+  // إدارة ربط الواتساب (Target IDs) للأدمن فقط — المشرفون يرسلون عبر ربط الأدمن دون رؤيته
+  const isAdmin = user?.role === 'admin';
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState({ name: '', description: '' });
   const [formError, setFormError] = useState<string | null>(null);
@@ -91,17 +95,19 @@ export default function GroupsPage() {
                 <ProgressBar value={s.completionRate ?? 0} tone="green" />
               </div>
 
-              <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
-                <span className="text-slate-500">🎯 WhatsApp Target</span>
-                {g.waTargetId ? (
-                  <span dir="ltr" className="font-mono text-slate-600">{g.waTargetId}</span>
-                ) : (
-                  <button onClick={() => openTarget(g)} className="font-medium text-orange-600 hover:underline">
-                    غير محدد ⚙️ اضبطه
-                  </button>
-                )}
-              </div>
-              {g.waTargetId && (
+              {isAdmin && (
+                <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
+                  <span className="text-slate-500">🎯 WhatsApp Target</span>
+                  {g.waTargetId ? (
+                    <span dir="ltr" className="font-mono text-slate-600">{g.waTargetId}</span>
+                  ) : (
+                    <button onClick={() => openTarget(g)} className="font-medium text-orange-600 hover:underline">
+                      غير محدد ⚙️ اضبطه
+                    </button>
+                  )}
+                </div>
+              )}
+              {isAdmin && g.waTargetId && (
                 <button
                   onClick={() => openTarget(g)}
                   className="text-start text-[11px] text-slate-400 hover:text-brand-600 hover:underline"

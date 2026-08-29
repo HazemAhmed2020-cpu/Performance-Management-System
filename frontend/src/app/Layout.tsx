@@ -25,6 +25,9 @@ const navItems = [
 export default function Layout({ children }: { children?: ReactNode }) {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
+  // صفحة الإشعارات (الربط والـ JIDs) للأدمن فقط — المشرفون يرسلون عبر ربط الأدمن دون رؤيته
+  const visibleNav =
+    user?.role === 'admin' ? navItems : navItems.filter((i) => i.to !== '/notifications');
 
   return (
     <div className="flex min-h-screen">
@@ -41,7 +44,7 @@ export default function Layout({ children }: { children?: ReactNode }) {
         </div>
 
         <nav className="flex flex-1 flex-col gap-1">
-          {navItems.map((item) => (
+          {visibleNav.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -99,7 +102,7 @@ export default function Layout({ children }: { children?: ReactNode }) {
         </main>
         {/* شريط تنقل سفلي للشاشات الصغيرة */}
         <nav className="sticky bottom-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur md:hidden">
-          {navItems.map((item) => (
+          {visibleNav.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

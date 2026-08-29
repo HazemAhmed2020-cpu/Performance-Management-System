@@ -31,7 +31,16 @@ export default function App() {
       <Route path="/members" element={<RequireAuth><MembersPage /></RequireAuth>} />
       <Route path="/members/:id" element={<RequireAuth><MemberPerformancePage /></RequireAuth>} />
       <Route path="/tasks" element={<RequireAuth><TasksPage /></RequireAuth>} />
-      <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
+      <Route
+        path="/notifications"
+        element={
+          <RequireAuth>
+            <RoleGate adminOnly>
+              <NotificationsPage />
+            </RoleGate>
+          </RequireAuth>
+        }
+      />
       <Route path="/weekly" element={<RequireAuth><WeeklyPage /></RequireAuth>} />
       <Route
         path="/settings"
