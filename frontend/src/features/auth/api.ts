@@ -5,16 +5,28 @@ const TOKEN_KEY = 'ctpm_token';
 const BASE = `${((import.meta.env.VITE_API_URL as string | undefined) || '').replace(/\/+$/, '')}/api`;
 
 /** هل الـ API الحقيقية متاحة؟ (نفس الأصل على Vercel — أو VITE_API_URL) */
+/** تعليم الـ API كمتاحة (بعد دخول ناجح مثلاً) دون إعادة الفحص */
+export function markApiLive(v: boolean = true): void {
+  apiAvailable = v;
+}
+
 let apiAvailable: boolean | null = null;
 export async function probeApi(): Promise<boolean> {
   if (apiAvailable !== null) return apiAvailable;
-  try {
-    const r = await fetch(`${BASE}/health`, { signal: AbortSignal.timeout(4000) });
-    apiAvailable = r.ok;
-  } catch {
-    apiAvailable = false;
+  // Cold Start على Vercel/Neon بياخد وقت — 3 محاولات بمهلة 9 ثوانٍ
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(`${BASE}/health`, { signal: AbortSignal.timeout(9000) });
+      if (r.ok) {
+        apiAvailable = true;
+        return true;
+      }
+    } catch {
+      /* محاولة تانية */
+    }
   }
-  return apiAvailable;
+  apiAvailable = false;
+  return false;
 }
 
 export function getToken(): string | null {
@@ -85,6 +97,7 @@ export async function signIn(email: string, password: string): Promise<SessionUs
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
+    markApiLive(true);
     localStorage.setItem(TOKEN_KEY, r.token);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(r.user));
     return r.user;

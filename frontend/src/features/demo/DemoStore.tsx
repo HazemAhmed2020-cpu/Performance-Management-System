@@ -118,11 +118,27 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const authUser = user?.userId;
   useEffect(() => {
+    let cancelled = false;
     probeApi().then(async (ok) => {
+      if (cancelled) return;
       setIsLive(ok);
       if (ok) { try { await refetchAll(); } catch { /* fallback ديمو */ } }
     });
+    return () => { cancelled = true; };
+  }, [refetchAll, authUser]);
+
+  // تحديث البيانات عند الرجوع للتبويب (بدل بيانات قديمة بعد سكون)
+  useEffect(() => {
+    const onFocus = async () => {
+      if (await probeApi()) {
+        setIsLive(true);
+        try { await refetchAll(); } catch { /* */ }
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [refetchAll]);
 
   const actor = user?.fullName ?? 'النظام';
