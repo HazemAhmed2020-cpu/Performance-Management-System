@@ -94,7 +94,7 @@ create table public.task_assignments (
   status              text not null default 'pending'
                         check (status in ('pending', 'completed', 'not_completed', 'excused', 'cancelled')),
   points_snapshot     integer not null check (points_snapshot >= 1),
-  points_earned       integer not null default 0 check (points_earned >= 0),
+  points_earned       integer not null default 0 check (points_earned >= -points_snapshot),  -- يسمح بخصم Not Completed
   assigned_group_ids  uuid[] not null default '{}'::uuid[],
   completion_date     date,
   finalized_at        timestamptz,

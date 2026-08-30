@@ -105,7 +105,11 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         ...a,
         status: patch.status,
         completionDate: patch.status === 'completed' ? (patch.completionDate ?? null) : null,
-        pointsEarned: patch.status === 'completed' ? a.pointsSnapshot : 0, // D-01
+        // D-01: Completed = كاملة | Not Completed = خصم سالب (قرار المالك) | غيره = 0
+        pointsEarned:
+          patch.status === 'completed' ? a.pointsSnapshot
+          : patch.status === 'not_completed' ? -a.pointsSnapshot
+          : 0,
         finalizedAt: finalizing ? (a.finalizedAt ?? new Date()) : null,
         notes: patch.notes?.trim() ? patch.notes.trim() : a.notes,
         updatedBy: actor,

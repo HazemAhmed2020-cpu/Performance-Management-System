@@ -22,7 +22,7 @@ const STATUS_OPTIONS: Array<{
   cls: string;
 }> = [
   { value: 'completed', label: 'Completed ✓', desc: 'أنجز المهمة', cls: 'border-emerald-500 bg-emerald-50 text-emerald-700' },
-  { value: 'not_completed', label: 'Not Completed ✕', desc: 'لم ينفذ المهمة', cls: 'border-rose-500 bg-rose-50 text-rose-700' },
+  { value: 'not_completed', label: 'Not Completed ✕', desc: 'لم ينفذ — يتخصم نقاط المهمة من رصيده', cls: 'border-rose-500 bg-rose-50 text-rose-700' },
   { value: 'excused', label: 'Excused', desc: 'عذر مقبول — بلا نقاط ولا يُحسب فشلاً', cls: 'border-sky-500 bg-sky-50 text-sky-700' },
   { value: 'pending', label: 'Pending', desc: 'لم يُحسم بعد', cls: 'border-amber-500 bg-amber-50 text-amber-700' },
 ];
@@ -88,8 +88,10 @@ export function UpdateStatusModal({
       });
       const pointsMsg =
         status === 'completed'
-          ? ` (+${result.pointsEarned} نقطة${result.onTime ? ' — On Time' : ' — Late'} )`
-          : '';
+          ? ` (+${result.pointsEarned} نقطة${result.onTime ? ' — On Time' : ' — Late'})`
+          : status === 'not_completed'
+            ? ` (خصم ${result.pointsEarned} نقطة من رصيده)`
+            : '';
       push(`تم تحديث ${member!.displayName} → ${STATUS_LABELS[status]}${pointsMsg}`, 'success');
       onClose();
     } catch (e) {

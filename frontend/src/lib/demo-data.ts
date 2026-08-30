@@ -56,7 +56,10 @@ const A = (
 ): TaskAssignment => ({
   id, taskId, memberId, status,
   pointsSnapshot: snapshot,
-  pointsEarned: status === 'completed' ? snapshot : 0,
+  pointsEarned:
+    status === 'completed' ? snapshot
+    : status === 'not_completed' ? -snapshot
+    : 0,
   assignedGroupIds: assignedGroups,
   completionDate: completionDays !== null ? at(completionDays) : null,
   finalizedAt: status === 'pending' || status === 'cancelled' ? null : at(completionDays ?? 0, 14),

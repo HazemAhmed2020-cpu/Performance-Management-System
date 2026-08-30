@@ -105,8 +105,10 @@ begin
     new.points_earned := new.points_snapshot;
     new.finalized_at  := case when tg_op = 'UPDATE' then coalesce(old.finalized_at, now())
                               else now() end;
-  elsif new.status in ('not_completed', 'excused') then
-    new.points_earned := 0;
+  elsif new.status = 'not_completed' then
+    new.points_earned := -new.points_snapshot;  -- خصم نقاط المهمة (قرار المالك 2026-08-30)
+  elsif new.status = 'excused' then
+    new.points_earned := 0;                      -- العذر لا يُحسب فشلاً ولا خصماً
     new.finalized_at  := case when tg_op = 'UPDATE' then coalesce(old.finalized_at, now())
                               else now() end;
   else -- pending / cancelled

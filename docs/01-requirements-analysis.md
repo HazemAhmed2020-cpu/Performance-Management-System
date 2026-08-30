@@ -234,7 +234,7 @@ React + TypeScript + Component-based UI، مع Supabase (PostgreSQL + Auth لل�
 | # | القاعدة |
 |---|---|
 | BR-20 | ⚖️ Completed On Time = **النقاط كاملة** (من الـ snapshot) |
-| BR-21 | ⚖️ Not Completed = 0 — Excused = 0 لكن **لا يُحسب فشلاً** ويُستبعد من مقام Completion Rate — Pending = لم تُكتسب بعد |
+| BR-21 | ⚖️ **(تحديث 2026-08-30 بقرار المالك):** Not Completed = **خصم نقاط المهمة من رصيد العضو (قيمة سالبة)** — Excused = 0 ولا يُحسب فشلاً ويُستبعد من المقام — Pending = لم تُكتسب بعد |
 | BR-22 | ✅ **معتمد (D-01): Late = النقاط كاملة** — محاسبة التأخير تتم عبر ظهور Late في كل التقارير وفي On-Time Rate وفي ترتيب Top Contributors. (البنية تتيح مستقبلاً إضافة خصم قابل للضبط من Settings دون أي تغيير في الـ Schema) |
 | BR-23 | ⚖️ النقاط أعداد صحيحة فقط (1 / 3 / 5 أمثلة، وأي رقم مسموح عند الإنشاء) |
 
