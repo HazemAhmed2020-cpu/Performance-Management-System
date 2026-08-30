@@ -124,6 +124,39 @@ create table public.assignment_history (
   changed_at      timestamptz not null default now()
 );
 
+-- ---------- member_score_events (Bonus/Minus Ledger — Append-only) ----------
+create table public.member_score_events (
+  id            uuid primary key default gen_random_uuid(),
+  member_id     uuid not null references public.members(id),
+  task_id       uuid references public.tasks(id),
+  group_id      uuid references public.groups(id),
+  type          text not null check (type in ('bonus','minus')),
+  points        integer not null check (points > 0),
+  reason        text,
+  supervisor_id uuid not null references public.app_users(id),
+  created_at    timestamptz not null default now()
+);
+create index score_events_member_idx on public.member_score_events (member_id, created_at desc);
+
+create or replace function public.tg_write_score_event()
+returns trigger language plpgsql as $$
+begin
+  if tg_op='UPDATE' and new.status = old.status then return new; end if;
+  if new.status = 'completed' then
+    insert into public.member_score_events (member_id, task_id, group_id, type, points, reason, supervisor_id, created_at)
+    values (new.member_id, new.task_id, new.assigned_group_ids[1], 'bonus', new.points_snapshot,
+            coalesce(new.notes, 'إنجاز المهمة'), new.updated_by, coalesce(new.finalized_at, now()));
+  elsif new.status = 'not_completed' then
+    insert into public.member_score_events (member_id, task_id, group_id, type, points, reason, supervisor_id, created_at)
+    values (new.member_id, new.task_id, new.assigned_group_ids[1], 'minus', new.points_snapshot,
+            coalesce(new.notes, 'عدم تنفيذ المهمة'), new.updated_by, coalesce(new.finalized_at, now()));
+  end if;
+  return new;
+end $$;
+create trigger write_score_event
+  after insert or update of status on public.task_assignments
+  for each row execute function public.tg_write_score_event();
+
 -- ---------- settings ----------
 create table public.settings (
   key        text primary key,

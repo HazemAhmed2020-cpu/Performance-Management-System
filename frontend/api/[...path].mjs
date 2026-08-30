@@ -232,6 +232,7 @@ app.post('/api/member-update', auth, async (req, res) => {
   try {
     const { displayName, status, groupIds, remove } = req.body || {};
     if (remove) {
+      await asUser(req, (c) => c.query('delete from public.member_score_events where member_id=$1', [memberUpdateId]));
       await asUser(req, (c) => c.query('delete from public.task_assignments where member_id=$1', [memberUpdateId]));
       await asUser(req, (c) => c.query('delete from public.bonus_adjustments where member_id=$1', [memberUpdateId]));
       await asUser(req, (c) => c.query('delete from public.member_groups where member_id=$1', [memberUpdateId]));
@@ -382,6 +383,50 @@ app.get('/api/stats-groups', auth, async (req, res) => {
       [from, to]
     );
     ok(res, rows);
+  } catch (e) { fail(res, e); }
+});
+
+// ---------- Score Events (Bonus/Minus Ledger) ----------
+app.get('/api/events', auth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `select e.id, e.member_id as "memberId", e.task_id as "taskId", e.type, e.points,
+              e.reason, e.created_at as "createdAt",
+              t.title as "taskTitle", g.name as "groupName", u.full_name as "supervisor"
+         from public.member_score_events e
+         left join public.tasks t on t.id = e.task_id
+         left join public.groups g on g.id = e.group_id
+         left join public.app_users u on u.id = e.supervisor_id
+        order by e.created_at desc limit 500`
+    );
+    ok(res, rows);
+  } catch (e) { fail(res, e); }
+});
+
+app.post('/api/event', auth, async (req, res) => {
+  try {
+    const { memberId, type, points, reason, taskId, groupId } = req.body || {};
+    if (!memberId) return res.status(400).json({ error: 'memberId مطلوب' });
+    if (!['bonus', 'minus'].includes(type)) return res.status(400).json({ error: 'type يجب أن يكون bonus أو minus' });
+    const pts = Number(points);
+    if (!Number.isInteger(pts) || pts < 1 || pts > 100) return res.status(400).json({ error: 'النقاط: عدد صحيح 1..100' });
+    const cleanReason = (reason || '').trim();
+    if (type === 'minus' && !cleanReason) return res.status(400).json({ error: 'السبب مطلوب للخصم (Minus)' });
+    // الجروب: مُعطى، أو مشتق من مهمة التقييم
+    let gid = groupId || null;
+    if (!gid && taskId) {
+      const { rows } = await pool.query(
+        'select assigned_group_ids[1] as g from public.task_assignments where task_id=$1 and member_id=$2',
+        [taskId, memberId]
+      );
+      gid = rows[0]?.g || null;
+    }
+    const { rows } = await pool.query(
+      `insert into public.member_score_events (member_id, task_id, group_id, type, points, reason, supervisor_id)
+       values ($1,$2,$3,$4,$5,$6,$7) returning id, created_at as "createdAt"`,
+      [memberId, taskId || null, gid, type, pts, cleanReason || null, req.user.sub]
+    );
+    ok(res, rows[0]);
   } catch (e) { fail(res, e); }
 });
 

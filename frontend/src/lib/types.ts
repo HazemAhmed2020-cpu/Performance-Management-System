@@ -165,3 +165,18 @@ export interface BonusAdjustment {
   by: string;
   at: Date;
 }
+
+/** حدث تقييم في سجل Bonus/Minus (Append-only — المصدر: Neon member_score_events) */
+export interface ScoreEvent {
+  id: string;
+  memberId: string;
+  taskId: string | null;
+  taskTitle: string | null;
+  groupId: string | null;
+  groupName: string | null;
+  type: 'bonus' | 'minus';
+  points: number;
+  reason: string | null;
+  supervisor: string;
+  createdAt: Date;
+}

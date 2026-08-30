@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type {
-  AssignmentHistoryRow, AssignmentStatus, BonusAdjustment, Group, Member, MemberStats, NotificationConfig,
+  AssignmentHistoryRow, AssignmentStatus, BonusAdjustment, Group, Member, MemberStats, NotificationConfig, ScoreEvent,
   NotificationOutbox, NotificationStatus, NotificationSummary, SendTaskInput,
   Task, TaskAssignment,
 } from '@/lib/types';
@@ -72,7 +72,10 @@ interface DemoCtx {
   removeMember: (memberId: string) => Promise<string>;
   /** إضافة مجموعة جديدة — متاحة للأدمن والمشرف */
   addGroup: (input: { name: string; description?: string }) => Promise<string>;
-  /** بونص/خصم يدوي لعضو */
+  /** بونص/خصم يدوي لعضو (Minus بدون سبب يُرفض) */
+  addScoreEvent: (input: { memberId: string; type: 'bonus' | 'minus'; points: number; reason: string; taskId?: string }) => Promise<void>;
+  scoreEvents: ScoreEvent[];
+  /** قديم: بونص/خصم بدون ربط مهمة */
   addAdjustment: (memberId: string, delta: number, reason?: string) => Promise<void>;
   adjustments: BonusAdjustment[];
   /** تحديث WhatsApp Target ID لمجموعة */
@@ -97,6 +100,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [assignments, setAssignments] = useState<TaskAssignment[]>(seedAssignments);
   const [history, setHistory] = useState<AssignmentHistoryRow[]>([]);
   const [adjustments, setAdjustments] = useState<BonusAdjustment[]>([]);
+  const [scoreEvents, setScoreEvents] = useState<ScoreEvent[]>([]);
   const [isLive, setIsLive] = useState(false);
 
   const refetchAll = useCallback(async () => {
@@ -116,6 +120,16 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         reason: x.reason ?? undefined, by: x.by, at: new Date(x.at),
       })),
     );
+    let evs: ScoreEvent[] = [];
+    try {
+      evs = (await apiJson<any[]>('/events')).map((x) => ({
+        id: x.id, memberId: x.memberId, taskId: x.taskId, taskTitle: x.taskTitle ?? null,
+        groupId: x.groupId, groupName: x.groupName ?? null,
+        type: x.type as 'bonus' | 'minus', points: x.points,
+        reason: x.reason ?? null, supervisor: x.supervisor ?? '—', createdAt: new Date(x.createdAt),
+      }));
+    } catch { evs = []; }
+    setScoreEvents(evs);
   }, []);
 
   const authUser = user?.userId;
@@ -401,6 +415,46 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     return name;
   }, [groups]);
 
+  const addScoreEvent: DemoCtx['addScoreEvent'] = useCallback(async (input) => {
+    if (input.type === 'minus' && !input.reason.trim()) {
+      throw new Error('السبب مطلوب للخصم (Minus)');
+    }
+    if (isLive || getToken()) {
+      setIsLive(true); markApiLive(true);
+      const r = await apiJson<{ id: string; createdAt: string }>('/event', {
+        method: 'POST',
+        body: JSON.stringify({
+          memberId: input.memberId, type: input.type, points: input.points,
+          reason: input.reason.trim(), taskId: input.taskId || undefined,
+        }),
+      });
+      const task = tasks.find((t) => t.id === input.taskId);
+      const tAssign = assignments.find((a) => a.memberId === input.memberId && a.taskId === input.taskId);
+      const gid = tAssign?.assignedGroupIds?.[0];
+      setScoreEvents((list) => [
+        {
+          id: r.id, memberId: input.memberId, taskId: input.taskId ?? null,
+          taskTitle: task?.title ?? null, groupId: gid ?? null,
+          groupName: groups.find((g) => g.id === gid)?.name ?? null,
+          type: input.type, points: input.points, reason: input.reason.trim() || null,
+          supervisor: actor, createdAt: new Date(r.createdAt),
+        },
+        ...list,
+      ]);
+      return;
+    }
+    // ديمو محلي
+    setScoreEvents((list) => [
+      {
+        id: `loc-${Date.now()}`, memberId: input.memberId, taskId: input.taskId ?? null,
+        taskTitle: tasks.find((t) => t.id === input.taskId)?.title ?? null,
+        groupId: null, groupName: null, type: input.type, points: input.points,
+        reason: input.reason.trim() || null, supervisor: actor, createdAt: new Date(),
+      },
+      ...list,
+    ]);
+  }, [isLive, tasks, assignments, groups, actor]);
+
   const addAdjustment: DemoCtx['addAdjustment'] = useCallback(async (memberId, delta, reason) => {
     if (isLive || getToken()) {
     markApiLive(true); setIsLive(true);
@@ -602,6 +656,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const value = useMemo<DemoCtx>(
     () => ({
       isLive,
+      scoreEvents, addScoreEvent,
       groups, members, tasks, assignments, history,
       memberStats: (from, to) => memberStatsOf(members, tasks, assignments, from, to),
       topContributors: (limit, from, to) => topContributorsOf(members, tasks, assignments, limit, from, to),
@@ -611,7 +666,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       updateGroupTarget, notificationConfig, saveNotificationConfig, outbox,
       dispatchTaskNotifications, resendNotification,
     }),
-    [isLive, groups, members, tasks, assignments, history, updateAssignment, sendTask, cancelTask, closeTask, refetchAll,
+    [isLive, scoreEvents, addScoreEvent, groups, members, tasks, assignments, history, updateAssignment, sendTask, cancelTask, closeTask, refetchAll,
       resetDemo, addMember, removeMember, addGroup, addAdjustment, adjustments, updateGroupTarget, notificationConfig,
       saveNotificationConfig, outbox, dispatchTaskNotifications, resendNotification],
   );
