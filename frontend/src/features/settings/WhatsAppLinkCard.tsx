@@ -95,10 +95,27 @@ export default function WhatsAppLinkCard() {
       </p>
 
       {reachable === false && (
-        <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          بوابة الواتساب مش شغالة حالياً — اطلب تشغيلها ثم حدّث الصفحة.
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          ⏳ بوابة الإرسال غير متصلة حالياً — أول ما ترجع، الـ QR يظهر هنا تلقائياً (الصفحة بتتحرك كل 3 ثواني).
         </p>
       )}
+
+      {/* الـ QR دائم العرض — للربط أو إعادة الربط في أي وقت */}
+      <div className="flex flex-col items-center gap-2 rounded-xl bg-slate-50 p-4">
+        {gw?.qr ? (
+          <img src={gw.qr} alt="WhatsApp QR" className="rounded-xl bg-white p-2 shadow" width={280} height={280} />
+        ) : (
+          <div className="grid h-[280px] w-[280px] place-items-center rounded-xl bg-white/60 text-center text-xs text-slate-400">
+            {senderLinked
+              ? 'الـ QR هيظهر هنا تلقائياً لو انقطع الاتصال — حالياً رقم الإرسال متصل ✅'
+              : 'جارٍ تجهيز الـ QR…'}
+          </div>
+        )}
+        <p className="text-center text-xs leading-relaxed text-slate-600">
+          امسح من الموبايل: واتساب ← الإعدادات ← <b>الأجهزة المرتبطة</b> ← ربط جهاز
+        </p>
+        {gw?.status && <p className="text-[11px] text-slate-400">{gw.status}</p>}
+      </div>
 
       {reachable && !allJids && (
         <div className="flex flex-col items-center gap-3 rounded-xl bg-slate-50 p-4">
