@@ -1,16 +1,45 @@
 import type { SessionUser } from '@/lib/types';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 
 const STORAGE_KEY = 'ctpm_session';
-const ACCOUNTS_KEY = 'ctpm_demo_accounts';
 
 /**
- * نظام حسابات الـ Demo: الأدمن الأساسي (بيانات المالك) + مشرفون قابلون للإضافة/الحذف
- * من صفحة Settings — تُخزن في localStorage حتى تعمل بعد إعادة التحميل.
- * TODO M4: عند ربط Supabase تُستبدل هذه الطبقة بـ Supabase Auth + جدول app_users.
+ * طبقة المصادقة:
+ * - إذا كانت متغيرات Supabase مضبوطة → دخول حقيقي (Supabase Auth + app_users)
+ * - وإلا → وضع الديمو المحلي
  */
+export const isDemoMode = !isSupabaseConfigured;
+
+// ============ الوضع الحقيقي (Supabase) ============
+export async function loadSession(): Promise<SessionUser | null> {
+  if (!supabase) return getStoredSession();
+  try {
+    const { data } = await supabase.auth.getSession();
+    const u = data.session?.user;
+    if (!u) return null;
+    const { data: row } = await supabase
+      .from('app_users')
+      .select('full_name, role, is_active')
+      .eq('id', u.id)
+      .maybeSingle();
+    if (!row || !row.is_active) {
+      await supabase.auth.signOut();
+      return null;
+    }
+    return {
+      userId: u.id,
+      email: u.email ?? '',
+      fullName: row.full_name ?? 'مستخدم',
+      role: row.role as SessionUser['role'],
+    };
+  } catch {
+    return null;
+  }
+}
+
+// ============ حسابات الديمو (بدون Supabase) ============
 export interface DemoAccount extends SessionUser {
   password: string;
-  /** الحساب الأساسي للأدمن — لا يمكن حذفه */
   builtin: boolean;
 }
 
@@ -33,6 +62,8 @@ const BUILTIN_ACCOUNTS: DemoAccount[] = [
     builtin: false,
   },
 ];
+
+const ACCOUNTS_KEY = 'ctpm_demo_accounts';
 
 function ensureStore(): DemoAccount[] {
   try {
@@ -82,11 +113,7 @@ export function removeAccount(userId: string): void {
   saveStore(accounts.filter((a) => a.userId !== userId));
 }
 
-/** Demo Mode: عند غياب متغيرات Supabase يعمل التطبيق ببيانات محلية */
-export const isDemoMode = !(
-  import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY
-);
-
+// ============ الواجهة الموحدة ============
 export function getStoredSession(): SessionUser | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -97,23 +124,52 @@ export function getStoredSession(): SessionUser | null {
 }
 
 export async function signIn(email: string, password: string): Promise<SessionUser> {
-  await new Promise((r) => setTimeout(r, 400)); // محاكاة زمن شبكة
+  if (supabase) {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (error || !data.user) {
+      const msg = error?.message ?? 'فشل تسجيل الدخول';
+      throw new Error(
+        msg.includes('Invalid login') || msg.includes('invalid')
+          ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة'
+          : msg,
+      );
+    }
+    const { data: row } = await supabase
+      .from('app_users')
+      .select('full_name, role, is_active')
+      .eq('id', data.user.id)
+      .maybeSingle();
+    if (!row) {
+      await supabase.auth.signOut();
+      throw new Error('الحساب غير مفعّل في النظام — تواصل مع الأدمن');
+    }
+    if (!row.is_active) {
+      await supabase.auth.signOut();
+      throw new Error('هذا الحساب معطّل');
+    }
+    return {
+      userId: data.user.id,
+      email: data.user.email ?? email,
+      fullName: row.full_name,
+      role: row.role as SessionUser['role'],
+    };
+  }
+
+  // وضع الديمو
+  await new Promise((r) => setTimeout(r, 400));
   const acc = ensureStore().find(
     (a) => a.email.toLowerCase() === email.trim().toLowerCase() && a.password === password,
   );
-  if (!acc) {
-    throw new Error('البريد الإلكتروني أو كلمة المرور غير صحيحة');
-  }
-  const user: SessionUser = {
-    userId: acc.userId,
-    email: acc.email,
-    fullName: acc.fullName,
-    role: acc.role,
-  };
+  if (!acc) throw new Error('البريد الإلكتروني أو كلمة المرور غير صحيحة');
+  const { password: _pw, builtin: _b, ...user } = acc;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
   return user;
 }
 
-export function signOut(): void {
+export async function signOut(): Promise<void> {
+  if (supabase) await supabase.auth.signOut();
   localStorage.removeItem(STORAGE_KEY);
 }

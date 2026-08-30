@@ -76,8 +76,8 @@ export default function Layout({ children }: { children?: ReactNode }) {
               </div>
             </div>
             <button
-              onClick={() => {
-                signOut();
+              onClick={async () => {
+                await signOut();
                 navigate('/login');
               }}
               className="mt-3 w-full rounded-lg px-3 py-2 text-start text-sm text-rose-600 transition hover:bg-rose-50"

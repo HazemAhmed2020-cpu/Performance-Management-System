@@ -1,26 +1,36 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { SessionUser } from '@/lib/types';
 import * as authApi from './api';
 
 interface AuthCtx {
   user: SessionUser | null;
+  loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signOut: () => void;
+  signOut: () => Promise<void>;
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<SessionUser | null>(() => authApi.getStoredSession());
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    authApi.loadSession().then((u) => {
+      setUser(u);
+      setLoading(false);
+    });
+  }, []);
 
   const value: AuthCtx = {
     user,
+    loading,
     signIn: async (email, password) => {
       const u = await authApi.signIn(email, password);
       setUser(u);
     },
-    signOut: () => {
-      authApi.signOut();
+    signOut: async () => {
+      await authApi.signOut();
       setUser(null);
     },
   };

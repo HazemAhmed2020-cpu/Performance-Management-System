@@ -78,8 +78,8 @@ export default function SettingsPage() {
     }
   }
 
-  function onLogout() {
-    signOut();
+  async function onLogout() {
+    await signOut();
     navigate('/login');
     push('تم تسجيل الخروج بنجاح', 'info');
   }
