@@ -64,7 +64,7 @@ async function asUser(req, fn) {
   }
 }
 
-app.post('/api/session/login', async (req, res) => {
+app.post('/api/login', async (req, res) => {
   try {
     const { email, password } = req.body || {};
     if (!email || !password) return res.status(400).json({ error: 'البريد وكلمة المرور مطلوبان' });
@@ -84,7 +84,7 @@ app.post('/api/session/login', async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-app.get('/api/session/me', auth, async (req, res) => {
+app.get('/api/me', auth, async (req, res) => {
   try {
     const { rows } = await pool.query(
       'select id, email, full_name, role from public.app_users where id=$1 and is_active',
@@ -97,7 +97,7 @@ app.get('/api/session/me', auth, async (req, res) => {
 });
 
 // ---------- إدارة المستخدمين (Admin) ----------
-app.get('/api/session/users', auth, async (req, res) => {
+app.get('/api/users', auth, async (req, res) => {
   if (!isAdmin(req)) return res.status(403).json({ error: 'Admin فقط' });
   try {
     const { rows } = await pool.query(
@@ -107,7 +107,7 @@ app.get('/api/session/users', auth, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-app.post('/api/session/users', auth, async (req, res) => {
+app.post('/api/users', auth, async (req, res) => {
   if (!isAdmin(req)) return res.status(403).json({ error: 'Admin فقط' });
   try {
     const { fullName, email, password, role } = req.body || {};
@@ -123,7 +123,7 @@ app.post('/api/session/users', auth, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-app.delete('/api/session/users/:id', auth, async (req, res) => {
+app.delete('/api/users/:id', auth, async (req, res) => {
   if (!isAdmin(req)) return res.status(403).json({ error: 'Admin فقط' });
   if (req.params.id === req.user.sub) return res.status(400).json({ error: 'لا يمكن حذف حسابك الحالي' });
   try {

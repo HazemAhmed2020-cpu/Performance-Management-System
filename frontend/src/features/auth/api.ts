@@ -67,7 +67,7 @@ export async function loadSession(): Promise<SessionUser | null> {
   if (await probeApi()) {
     if (!getToken()) return null;
     try {
-      const me = await api<SessionUser>('/session/me');
+      const me = await api<SessionUser>('/me');
       localStorage.setItem(STORAGE_KEY, JSON.stringify(me));
       return me;
     } catch {
@@ -81,7 +81,7 @@ export async function loadSession(): Promise<SessionUser | null> {
 
 export async function signIn(email: string, password: string): Promise<SessionUser> {
   if (await probeApi()) {
-    const r = await api<{ token: string; user: SessionUser }>('/session/login', {
+    const r = await api<{ token: string; user: SessionUser }>('/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
@@ -145,7 +145,7 @@ function ensureStore(): DemoAccount[] {
 export async function listAccounts(): Promise<DemoAccount[]> {
   if (await probeApi()) {
     try {
-      const rows = await api<Array<{ id: string; email: string; full_name: string; role: 'admin' | 'supervisor' }>>('/session/users');
+      const rows = await api<Array<{ id: string; email: string; full_name: string; role: 'admin' | 'supervisor' }>>('/users');
       return rows.map((r) => ({ userId: r.id, email: r.email, fullName: r.full_name, role: r.role, builtin: r.email === 'hazemsaifallden2040@gmail.com' }));
     } catch {
       return [];
@@ -158,7 +158,7 @@ export async function addAccount(input: {
   fullName: string; email: string; password: string; role: 'admin' | 'supervisor';
 }): Promise<void> {
   if (await probeApi()) {
-    await api('/session/users', { method: 'POST', body: JSON.stringify(input) });
+    await api('/users', { method: 'POST', body: JSON.stringify(input) });
     return;
   }
   const accounts = ensureStore();
@@ -177,7 +177,7 @@ export async function addAccount(input: {
 
 export async function removeAccount(userId: string): Promise<void> {
   if (await probeApi()) {
-    await api(`/session/users/${userId}`, { method: 'DELETE' });
+    await api(`/users/${userId}`, { method: 'DELETE' });
     return;
   }
   const accounts = ensureStore();
