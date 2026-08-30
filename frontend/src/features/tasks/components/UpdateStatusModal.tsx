@@ -78,10 +78,10 @@ export function UpdateStatusModal({
   if (!assignment || !task || !member) return null;
   const locked = task.status !== 'active';
 
-  function onSave() {
+  async function onSave() {
     if (!assignment) return;
     try {
-      const result = updateAssignment(assignment.id, {
+      const result = await updateAssignment(assignment.id, {
         status,
         completionDate: status === 'completed' && dateStr ? new Date(`${dateStr}T12:00:00`) : null,
         notes,

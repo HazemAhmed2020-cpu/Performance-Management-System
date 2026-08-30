@@ -72,11 +72,11 @@ export default function PortfolioHubPage() {
     [rows],
   );
 
-  function onAdjust() {
+  async function onAdjust() {
     if (!adjustFor) return;
     const n = Math.abs(parseInt(amount, 10) || 1);
     const delta = adjustFor.sign * n;
-    addAdjustment(adjustFor.member.id, delta, reason);
+    await addAdjustment(adjustFor.member.id, delta, reason);
     push(
       `${delta > 0 ? '⭐ بونص' : '➖ خصم'} ${Math.abs(delta)} ${delta > 0 ? 'لـ' : 'من'} ${adjustFor.member.displayName}${reason.trim() ? ` — ${reason.trim()}` : ''}`,
       delta > 0 ? 'success' : 'info',

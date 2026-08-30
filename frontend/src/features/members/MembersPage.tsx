@@ -41,10 +41,10 @@ export default function MembersPage() {
     }));
   }
 
-  function onAddMember() {
+  async function onAddMember() {
     try {
       if (!form.name.trim()) throw new Error('اسم العضو مطلوب');
-      const name = addMember({
+      const name = await addMember({
         displayName: form.name,
         groupIds: form.groups,
         status: form.status as 'active' | 'inactive',
@@ -59,10 +59,10 @@ export default function MembersPage() {
     }
   }
 
-  function onRemoveMember() {
+  async function onRemoveMember() {
     if (!removeTarget) return;
     try {
-      const name = removeMember(removeTarget.id);
+      const name = await removeMember(removeTarget.id);
       push(`تمت إزالة "${name}" نهائياً مع كل سجلاته`, 'info');
     } catch (e) {
       push(e instanceof Error ? e.message : 'خطأ', 'error');

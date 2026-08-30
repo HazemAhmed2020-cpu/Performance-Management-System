@@ -28,16 +28,16 @@ export default function GroupsPage() {
     setTargetValue(g.waTargetId ?? '');
   }
 
-  function onSaveTarget() {
+  async function onSaveTarget() {
     if (!targetFor) return;
-    updateGroupTarget(targetFor.id, targetValue);
+    await updateGroupTarget(targetFor.id, targetValue);
     push(targetValue.trim() ? `✅ حُدّث Target لمجموعة "${targetFor.name}"` : 'اتشال الـ Target من المجموعة', 'success');
     setTargetFor(null);
   }
 
-  function onAddGroup() {
+  async function onAddGroup() {
     try {
-      const name = addGroup({ name: form.name, description: form.description });
+      const name = await addGroup({ name: form.name, description: form.description });
       push(`✅ أُنشئت مجموعة "${name}" — جاهزة لإرسال المهام إليها`, 'success');
       setAddOpen(false);
       setForm({ name: '', description: '' });

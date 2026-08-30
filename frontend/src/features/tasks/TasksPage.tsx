@@ -101,15 +101,15 @@ export default function TasksPage() {
     },
   ];
 
-  function onConfirm() {
+  async function onConfirm() {
     if (!confirm) return;
     const target = confirm;
     try {
       if (target.type === 'cancel') {
-        const n = cancelTask(target.task.id);
+        const n = await cancelTask(target.task.id);
         push(`أُلغيت المهمة "${target.task.title}" — ${n} سجلاً معلقاً استُبعدت من الإحصائيات`, 'info');
       } else {
-        closeTask(target.task.id);
+        await closeTask(target.task.id);
         push(`أُغلقت المهمة "${target.task.title}" — سجلاتها مقفلة الآن`, 'success');
       }
     } catch (e) {
@@ -149,9 +149,9 @@ export default function TasksPage() {
       <SendTaskModal
         open={sendOpen}
         onClose={() => setSendOpen(false)}
-        onSend={(input) => {
+        onSend={async (input) => {
           try {
-            const res = sendTask(input);
+            const res = await sendTask(input);
             push(`✅ أُرسلت "${res.task.title}" — ${res.created} سجلاً لأعضاء ${res.groupsCount} مجموعات`, 'success');
             setSendOpen(false);
             // 📢 توزيع الإشعارات: رسالة مستقلة لكل Group مستهدفة

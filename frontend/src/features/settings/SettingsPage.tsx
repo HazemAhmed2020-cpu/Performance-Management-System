@@ -10,7 +10,7 @@ import { useToast } from '@/app/toast';
 import type { NotificationConfig } from '@/lib/types';
 
 export default function SettingsPage() {
-  const { tasks, assignments, resetDemo, notificationConfig, saveNotificationConfig } = useDemo();
+  const { tasks, assignments, resetDemo, notificationConfig, saveNotificationConfig, isLive } = useDemo();
   const { push } = useToast();
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
@@ -225,12 +225,12 @@ export default function SettingsPage() {
           <Button
             variant="secondary"
             className="mt-2"
-            onClick={() => {
-              resetDemo();
+            onClick={async () => {
+              await resetDemo();
               push('أُعيدت بيانات الديمو إلى حالتها الأولى', 'info');
             }}
           >
-            ↺ إعادة تعيين بيانات الديمو
+            {isLive ? '↻ تحديث البيانات من قاعدة Neon' : '↺ إعادة تعيين بيانات الديمو'}
           </Button>
         </Card>
 

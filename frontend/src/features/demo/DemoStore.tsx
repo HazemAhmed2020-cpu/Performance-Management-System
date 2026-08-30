@@ -10,6 +10,33 @@ import {
 } from '@/lib/demo-data';
 import { buildTaskMessage, buildWebhookPayload } from '@/lib/message-builder';
 import { useAuth } from '@/features/auth/AuthContext';
+import { apiJson, probeApi } from '@/features/auth/api';
+
+// ---------- تحويل صفوف الـ API إلى أنواع الواجهة ----------
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const mapGroup = (r: any): Group => ({
+  id: r.id, name: r.name, description: r.description ?? undefined,
+  channelType: 'whatsapp', channelConfig: {}, waTargetId: r.waTargetId ?? undefined,
+  status: r.status ?? 'active',
+});
+const mapMember = (r: any): Member => ({
+  id: r.id, displayName: r.displayName, status: r.status,
+  joinDate: r.joinDate ?? undefined, groupIds: r.groupIds ?? [],
+});
+const mapTask = (r: any): Task => ({
+  id: r.id, title: r.title, description: r.description ?? undefined,
+  deadline: r.deadline ? new Date(r.deadline) : null,
+  points: r.points, status: r.status, sentAt: new Date(r.sentAt), groupIds: r.groupIds ?? [],
+});
+const mapAssignment = (r: any): TaskAssignment => ({
+  id: r.id, taskId: r.taskId, memberId: r.memberId, status: r.status,
+  pointsSnapshot: r.pointsSnapshot, pointsEarned: r.pointsEarned,
+  assignedGroupIds: r.assignedGroupIds ?? [],
+  completionDate: r.completionDate ? new Date(r.completionDate) : null,
+  finalizedAt: r.finalizedAt ? new Date(r.finalizedAt) : null,
+  updatedAt: r.updatedAt ? new Date(r.updatedAt) : undefined,
+  notes: r.notes ?? undefined,
+});
 
 let idCounter = 0;
 const genId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${idCounter++}`;
@@ -19,6 +46,8 @@ const genId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${idCoun
  * قاعدة البيانات (المهمة المقفلة، completed يتطلب تاريخاً، النقاط تلقائية...)
  */
 interface DemoCtx {
+  /** true = البيانات حقيقية من قاعدة Neon عبر الـ API */
+  isLive: boolean;
   groups: Group[];
   members: Member[];
   tasks: Task[];
@@ -33,21 +62,21 @@ interface DemoCtx {
   updateAssignment: (
     assignmentId: string,
     patch: { status: AssignmentStatus; completionDate?: Date | null; notes?: string },
-  ) => { pointsEarned: number; onTime: boolean };
-  sendTask: (input: SendTaskInput) => { task: Task; created: number; groupsCount: number };
-  cancelTask: (taskId: string) => number;
-  closeTask: (taskId: string) => void;
-  resetDemo: () => void;
-  addMember: (input: { displayName: string; groupIds: string[]; status?: 'active' | 'inactive'; joinDate?: string }) => string;
+  ) => Promise<{ pointsEarned: number; onTime: boolean }>;
+  sendTask: (input: SendTaskInput) => Promise<{ task: Task; created: number; groupsCount: number }>;
+  cancelTask: (taskId: string) => Promise<number>;
+  closeTask: (taskId: string) => Promise<void>;
+  resetDemo: () => Promise<void>;
+  addMember: (input: { displayName: string; groupIds: string[]; status?: 'active' | 'inactive'; joinDate?: string }) => Promise<string>;
   /** إزالة عضو نهائياً من الديمو مع كل سجلاته وتاريخه */
-  removeMember: (memberId: string) => string;
+  removeMember: (memberId: string) => Promise<string>;
   /** إضافة مجموعة جديدة — متاحة للأدمن والمشرف */
-  addGroup: (input: { name: string; description?: string }) => string;
+  addGroup: (input: { name: string; description?: string }) => Promise<string>;
   /** بونص/خصم يدوي لعضو */
-  addAdjustment: (memberId: string, delta: number, reason?: string) => void;
+  addAdjustment: (memberId: string, delta: number, reason?: string) => Promise<void>;
   adjustments: BonusAdjustment[];
   /** تحديث WhatsApp Target ID لمجموعة */
-  updateGroupTarget: (groupId: string, waTargetId: string) => void;
+  updateGroupTarget: (groupId: string, waTargetId: string) => Promise<void>;
 
   // ---------- نظام الإشعارات ----------
   notificationConfig: NotificationConfig;
@@ -68,6 +97,33 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [assignments, setAssignments] = useState<TaskAssignment[]>(seedAssignments);
   const [history, setHistory] = useState<AssignmentHistoryRow[]>([]);
   const [adjustments, setAdjustments] = useState<BonusAdjustment[]>([]);
+  const [isLive, setIsLive] = useState(false);
+
+  const refetchAll = useCallback(async () => {
+    const [g, m, t, adj] = await Promise.all([
+      apiJson<any[]>('/groups'),
+      apiJson<any[]>('/members'),
+      apiJson<any>('/tasks'),
+      apiJson<any[]>('/adjustments'),
+    ]);
+    setGroups(g.map(mapGroup));
+    setMembers(m.map(mapMember));
+    setTasks(t.tasks.map(mapTask));
+    setAssignments((t.assignments as any[]).map(mapAssignment));
+    setAdjustments(
+      (adj as any[]).map((x) => ({
+        id: x.id, memberId: x.memberId, delta: x.delta,
+        reason: x.reason ?? undefined, by: x.by, at: new Date(x.at),
+      })),
+    );
+  }, []);
+
+  useEffect(() => {
+    probeApi().then(async (ok) => {
+      setIsLive(ok);
+      if (ok) { try { await refetchAll(); } catch { /* fallback ديمو */ } }
+    });
+  }, [refetchAll]);
 
   const actor = user?.fullName ?? 'النظام';
 
@@ -92,7 +148,20 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
   // ---------- تحديث حالة عضو في مهمة (نفس قواعد tg_assignments_guard) ----------
   const updateAssignment: DemoCtx['updateAssignment'] = useCallback(
-    (assignmentId, patch) => {
+    async (assignmentId, patch) => {
+      if (isLive) {
+        await apiJson(`/assignments/${assignmentId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            status: patch.status,
+            completionDate:
+              patch.status === 'completed' && patch.completionDate
+                ? patch.completionDate.toISOString().slice(0, 10)
+                : undefined,
+            notes: patch.notes,
+          }),
+        });
+      }
       const a = assignments.find((x) => x.id === assignmentId);
       if (!a) throw new Error('السجل غير موجود');
       const task = tasks.find((t) => t.id === a.taskId);
@@ -135,7 +204,25 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
   // ---------- Send Task (نفس منطق send_task RPC) ----------
   const sendTask: DemoCtx['sendTask'] = useCallback(
-    (input) => {
+    async (input) => {
+      if (isLive) {
+        const r = await apiJson<{ task_id: string; assignments_created: string | number; groups_targeted: string | number }>(
+          '/tasks',
+          { method: 'POST', body: JSON.stringify(input) },
+        );
+        const task: Task = {
+          id: r.task_id,
+          title: input.title.trim(),
+          description: input.description?.trim() || undefined,
+          deadline: input.deadline,
+          points: input.points,
+          status: 'active',
+          sentAt: new Date(),
+          groupIds: [...input.groupIds],
+        };
+        try { await refetchAll(); } catch { /* محلياً */ }
+        return { task, created: Number(r.assignments_created), groupsCount: Number(r.groups_targeted) };
+      }
       if (!input.title.trim()) throw new Error('العنوان مطلوب');
       if (input.groupIds.length === 0) throw new Error('اختر مجموعة واحدة على الأقل');
 
@@ -176,7 +263,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
   // ---------- cancel / close (نفس قواعد RPCs) ----------
   const cancelTask: DemoCtx['cancelTask'] = useCallback(
-    (taskId) => {
+    async (taskId) => {
+      if (isLive) await apiJson(`/tasks/${taskId}/cancel`, { method: 'POST' });
       const task = tasks.find((t) => t.id === taskId);
       if (!task || task.status !== 'active') throw new Error('المهمة غير موجودة أو غير نشطة');
       let cancelled = 0;
@@ -196,7 +284,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     [tasks, actor],
   );
 
-  const closeTask: DemoCtx['closeTask'] = useCallback((taskId) => {
+  const closeTask: DemoCtx['closeTask'] = useCallback(async (taskId) => {
+      if (isLive) await apiJson(`/tasks/${taskId}/close`, { method: 'POST' });
     setTasks((list) =>
       list.map((t) =>
         t.id === taskId && t.status === 'active'
@@ -206,7 +295,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const resetDemo = useCallback(() => {
+  const resetDemo = useCallback(async () => {
+    if (isLive) { await refetchAll(); return; }
     setTasks(seedTasks);
     setAssignments(seedAssignments);
     setHistory([]);
@@ -217,9 +307,14 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // ---------- إدارة الأعضاء (الأدمن والمشرف — الصلاحيات المحددة) ----------
-  const addMember: DemoCtx['addMember'] = useCallback((input) => {
+  const addMember: DemoCtx['addMember'] = useCallback(async (input) => {
     const name = input.displayName.trim();
     if (!name) throw new Error('اسم العضو مطلوب');
+    if (isLive) {
+      await apiJson('/members', { method: 'POST', body: JSON.stringify(input) });
+      try { await refetchAll(); } catch { /* */ }
+      return name;
+    }
     const id = genId('m');
     setMembers((list) => [
       ...list,
@@ -234,9 +329,17 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     return name;
   }, []);
 
-  const removeMember: DemoCtx['removeMember'] = useCallback((memberId) => {
+  const removeMember: DemoCtx['removeMember'] = useCallback(async (memberId) => {
     const m = members.find((x) => x.id === memberId);
     if (!m) throw new Error('العضو غير موجود');
+    if (isLive) {
+      await apiJson(`/members/${memberId}`, { method: 'PATCH', body: JSON.stringify({ remove: true }) });
+      setMembers((list) => list.filter((x) => x.id !== memberId));
+      setAssignments((list) => list.filter((a) => a.memberId !== memberId));
+      setHistory((h) => h.filter((x) => x.memberId !== memberId));
+      setAdjustments((adj) => adj.filter((x) => x.memberId !== memberId));
+      return m.displayName;
+    }
     // إزالة نهائية: العضو + سجلات مهامه + سجل التغييرات
     setMembers((list) => list.filter((x) => x.id !== memberId));
     setAssignments((list) => list.filter((a) => a.memberId !== memberId));
@@ -245,9 +348,14 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, [members]);
 
   // ---------- إضافة مجموعة (الأدمن والمشرف) ----------
-  const addGroup: DemoCtx['addGroup'] = useCallback((input) => {
+  const addGroup: DemoCtx['addGroup'] = useCallback(async (input) => {
     const name = input.name.trim();
     if (!name) throw new Error('اسم المجموعة مطلوب');
+    if (isLive) {
+      await apiJson('/groups', { method: 'POST', body: JSON.stringify({ name, description: input.description }) });
+      try { await refetchAll(); } catch { /* */ }
+      return name;
+    }
     if (
       groups.some(
         (g) => g.status === 'active' && g.name.trim().toLowerCase() === name.toLowerCase(),
@@ -270,14 +378,25 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     return name;
   }, [groups]);
 
-  const addAdjustment: DemoCtx['addAdjustment'] = useCallback((memberId, delta, reason) => {
+  const addAdjustment: DemoCtx['addAdjustment'] = useCallback(async (memberId, delta, reason) => {
+    if (isLive) {
+      await apiJson('/adjustments', { method: 'POST', body: JSON.stringify({ memberId, delta, reason }) });
+      setAdjustments((list) => [
+        { id: `loc-${Date.now()}`, memberId, delta, reason: reason?.trim() || undefined, by: actor, at: new Date() },
+        ...list,
+      ]);
+      return;
+    }
     setAdjustments((list) => [
       { id: genId('adj'), memberId, delta, reason: reason?.trim() || undefined, by: actor, at: new Date() },
       ...list,
     ]);
   }, [actor]);
 
-  const updateGroupTarget: DemoCtx['updateGroupTarget'] = useCallback((groupId, waTargetId) => {
+  const updateGroupTarget: DemoCtx['updateGroupTarget'] = useCallback(async (groupId, waTargetId) => {
+    if (isLive) {
+      await apiJson(`/groups/${groupId}`, { method: 'PATCH', body: JSON.stringify({ waTargetId }) });
+    }
     setGroups((list) =>
       list.map((g) => (g.id === groupId ? { ...g, waTargetId: waTargetId.trim() || undefined } : g)),
     );
@@ -457,6 +576,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<DemoCtx>(
     () => ({
+      isLive,
       groups, members, tasks, assignments, history,
       memberStats: (from, to) => memberStatsOf(members, tasks, assignments, from, to),
       topContributors: (limit, from, to) => topContributorsOf(members, tasks, assignments, limit, from, to),
@@ -466,7 +586,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       updateGroupTarget, notificationConfig, saveNotificationConfig, outbox,
       dispatchTaskNotifications, resendNotification,
     }),
-    [groups, members, tasks, assignments, history, updateAssignment, sendTask, cancelTask, closeTask,
+    [isLive, groups, members, tasks, assignments, history, updateAssignment, sendTask, cancelTask, closeTask, refetchAll,
       resetDemo, addMember, removeMember, addGroup, addAdjustment, adjustments, updateGroupTarget, notificationConfig,
       saveNotificationConfig, outbox, dispatchTaskNotifications, resendNotification],
   );
