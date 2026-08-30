@@ -145,6 +145,10 @@ app.get('/api/groups', auth, async (req, res) => {
                 where mg.group_id=g.id and mg.removed_at is null)::int as "memberCount"
          from public.groups g where g.status='active' order by g.name`
     );
+    // الخصوصية: WhatsApp Target للأدمن فقط — لا يُرسل لعملاء المشرفين
+    if (!isAdmin(req)) {
+      return ok(res, rows.map((r) => ({ ...r, waTargetId: null })));
+    }
     ok(res, rows);
   } catch (e) { fail(res, e); }
 });
