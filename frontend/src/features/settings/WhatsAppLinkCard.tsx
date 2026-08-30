@@ -67,6 +67,11 @@ export default function WhatsAppLinkCard() {
     );
   }
 
+  // وضع "بدون بوابة": إنتاج (Vercel) بدون VITE_GATEWAY_URL — البوابة اختيارية وتحتاج VPS
+  const localDev = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  const gatewayConfigured = !!(import.meta.env.VITE_GATEWAY_URL as string | undefined);
+  const noGateway = reachable === false && !localDev && !gatewayConfigured;
+
   const linked = !!gw?.isReady;
   const allJids = (gw?.required ?? []).every((r) => r.jid) && (gw?.required ?? []).length > 0;
   const extracted = allJids && !linked;
@@ -76,10 +81,12 @@ export default function WhatsAppLinkCard() {
     <Card className="space-y-4 md:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold text-slate-800">📲 ربط WhatsApp — رقم الإرسال</h2>
-        <Badge tone={reachable === false ? 'rose' : senderLinked ? 'green' : extracted ? 'green' : 'amber'}>
-          {reachable === false
-            ? 'البوابة غير شغالة'
-            : senderLinked
+        <Badge tone={noGateway ? 'slate' : reachable === false ? 'rose' : senderLinked ? 'green' : extracted ? 'green' : 'amber'}>
+          {noGateway
+            ? 'الإرسال غير مفعّل (اختياري)'
+            : reachable === false
+              ? 'البوابة غير شغالة'
+              : senderLinked
               ? '🟢 الإرسال مفعّل — مهام المشرفين توصل تلقائياً'
               : extracted
                 ? 'تم الاستخراج ✅ · حسابك غير مربوط'
@@ -95,13 +102,36 @@ export default function WhatsAppLinkCard() {
         المهام للجروبات تلقائياً. حسابك الشخصي غير متوصل بأي شكل.
       </p>
 
-      {reachable === false && (
+      {noGateway && (
+        <div className="space-y-3">
+          <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800">
+            🟢 <b>الموقع شغال بكل وظائفه</b> (مهام، تقييم، بونص، تقارير) — إشعارات الواتساب ميزة اختيارية
+            تحتاج <b>بوابة إرسال على VPS</b> (خدمة دائمة التشغيل لا تعمل على Vercel).
+            أول ما تجهّز البوابة: أضف رابطها في متغير <span dir="ltr" className="font-mono">VITE_GATEWAY_URL</span>
+            وهيشتغل كل شيء تلقائياً.
+          </p>
+          <div className="rounded-xl bg-slate-50 p-3">
+            <p className="mb-2 text-xs font-semibold text-slate-600">🎯 معرفات الجروبات المحفوظة في قاعدة البيانات:</p>
+            <ul className="space-y-1">
+              {groups.filter((g) => g.waTargetId).map((g) => (
+                <li key={g.id} className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-slate-700">{g.name}</span>
+                  <span dir="ltr" className="font-mono text-slate-500">{g.waTargetId}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {reachable === false && !noGateway && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
           ⏳ بوابة الإرسال غير متصلة حالياً — أول ما ترجع، الـ QR يظهر هنا تلقائياً (الصفحة بتتحرك كل 3 ثواني).
         </p>
       )}
 
       {/* الـ QR دائم العرض — للربط أو إعادة الربط في أي وقت */}
+      {!noGateway && (
       <div className="flex flex-col items-center gap-2 rounded-xl bg-slate-50 p-4">
         {gw?.qr ? (
           <img src={gw.qr} alt="WhatsApp QR" className="rounded-xl bg-white p-2 shadow" width={280} height={280} />
@@ -117,6 +147,7 @@ export default function WhatsAppLinkCard() {
         </p>
         {gw?.status && <p className="text-[11px] text-slate-400">{gw.status}</p>}
       </div>
+      )}
 
       {reachable && !allJids && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
