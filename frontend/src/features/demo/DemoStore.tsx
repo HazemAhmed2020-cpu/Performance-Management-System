@@ -429,9 +429,10 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
   // ============ نظام الإشعارات (Outbox + Webhook + Logs) ============
   const [notificationConfig, setNotificationConfig] = useState<NotificationConfig>(() => {
+    // أمان: لا نحفظ أي API Key في المتصفح إطلاقًا (تُدار سيرفر-سايد فقط)
     try {
       const raw = localStorage.getItem('ctpm_notification_config');
-      if (raw) return JSON.parse(raw) as NotificationConfig;
+      if (raw) return { ...(JSON.parse(raw) as NotificationConfig), apiKey: '' };
     } catch { /* تجاهل */ }
     return { webhookUrl: '', apiKey: '', dryRun: false };
   });
@@ -458,7 +459,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, [outbox]);
 
   const saveNotificationConfig: DemoCtx['saveNotificationConfig'] = useCallback((cfg) => {
-    setNotificationConfig(cfg);
+    setNotificationConfig({ ...cfg, apiKey: '' });
   }, []);
 
   /** التسليم الفعلي — يكتشف بوابة الإرسال تلقائياً (نفس النطاق) لو ما كانت محفوظة محلياً
@@ -471,14 +472,10 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     // مسار الموقع المحمي: بدون أي مفاتيح في المتصفح — الحماية بالقالب + القائمة البيضاء + حد الإرسال
     const gwBase = ((import.meta.env.VITE_GATEWAY_URL as string | undefined) || '').replace(/\/+$/, '');
     const url = cfg.webhookUrl.trim() || (gwBase ? `${gwBase}/site-send` : '/gateway/site-send');
-    const key = cfg.apiKey.trim();
     try {
       const res = await fetch(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(key ? { 'X-Api-Key': key } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
       if (!res.ok) {

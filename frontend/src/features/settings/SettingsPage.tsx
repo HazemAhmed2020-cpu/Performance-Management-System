@@ -215,8 +215,8 @@ export default function SettingsPage() {
         <Card className="space-y-2">
           <h2 className="font-bold text-slate-800">حالة النظام</h2>
           <div className="space-y-2 text-sm">
-            <Row label="وضع البيانات" value="Demo Mode تفاعلي (متجر حي)" />
-            <Row label="قاعدة البيانات" value="Supabase — غير موصولة بعد" />
+            <Row label="وضع البيانات" value={isLive ? 'بيانات حقيقية (Neon)' : 'وضع تجريبي محلي'} />
+            <Row label="قاعدة البيانات" value={isLive ? 'Neon — متصلة ✅' : 'Neon — غير متصلة'} />
             <Row label="إشعارات n8n" value="Dry-Run (محاكاة داخلية)" />
             <Row label="عدد المهام في الديمو" value={String(tasks.length)} />
             <Row label="عدد سجلات التقييم" value={String(assignments.length)} />
