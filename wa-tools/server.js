@@ -47,6 +47,18 @@ try {
   }
 } catch (e) { /* تبدأ من جديد */ }
 
+// بذرة الجروبات الثابتة (مستخرجة مسبقًا من روابط الدعوة) — تضمن عمل درع الإرسال على أي نشر نظيف
+const JID_SEED = [
+  { name: 'Graphic Design', jid: '120363408540676681@g.us' },
+  { name: 'Video Editing', jid: '120363426494659715@g.us' },
+  { name: 'Media Coverage and Photography', jid: '120363424659242813@g.us' },
+  { name: 'Media Core Team', jid: '120363424311439802@g.us' },
+  { name: 'Social Media Management and Content creation', jid: '120363405744712790@g.us' },
+];
+if (!inviteResults.length || !inviteResults.some((r) => r.jid)) {
+  inviteResults = JID_SEED.map((r) => ({ ...r, actualName: null }));
+}
+
 let oneShotDone = inviteResults.length > 0 && inviteResults.every((r) => r.jid);
 
 async function startSock() {
