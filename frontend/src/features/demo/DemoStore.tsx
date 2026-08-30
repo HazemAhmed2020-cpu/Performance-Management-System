@@ -325,7 +325,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   ): Promise<{ status: NotificationStatus; error?: string }> {
     if (cfg.dryRun) return { status: 'dry_run' };
     // مسار الموقع المحمي: بدون أي مفاتيح في المتصفح — الحماية بالقالب + القائمة البيضاء + حد الإرسال
-    const url = cfg.webhookUrl.trim() || '/gateway/site-send';
+    const gwBase = ((import.meta.env.VITE_GATEWAY_URL as string | undefined) || '').replace(/\/+$/, '');
+    const url = cfg.webhookUrl.trim() || (gwBase ? `${gwBase}/site-send` : '/gateway/site-send');
     const key = cfg.apiKey.trim();
     try {
       const res = await fetch(url, {

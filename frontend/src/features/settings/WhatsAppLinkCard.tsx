@@ -9,8 +9,9 @@ import type { Group } from '@/lib/types';
  * - يعرض الـ QR مباشرة من البوابة (عبر بروكسي نفس النطاق /gateway)
  * - بعد الربط: تعبئة تلقائية للـ Webhook + API Key + JIDs للجروبات المطابقة
  */
-const STATE_URL = '/gateway/state';
-const SEND_URL = '/gateway/site-send';
+const GATEWAY_BASE = (import.meta.env.VITE_GATEWAY_URL as string | undefined || '').replace(/\/+$/, '');
+const STATE_URL = GATEWAY_BASE ? `${GATEWAY_BASE}/state` : '/gateway/state';
+const SEND_URL = GATEWAY_BASE ? `${GATEWAY_BASE}/site-send` : '/gateway/site-send';
 
 interface GatewayState {
   status: string;

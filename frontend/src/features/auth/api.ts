@@ -14,13 +14,14 @@ export interface DemoAccount extends SessionUser {
   builtin: boolean;
 }
 
+const env = import.meta.env;
 const BUILTIN_ACCOUNTS: DemoAccount[] = [
   {
     userId: 'u-admin',
-    email: 'hazemsaifallden2040@gmail.com',
-    fullName: 'Hazem (Admin)',
+    email: env.VITE_ADMIN_EMAIL || 'hazemsaifallden2040@gmail.com',
+    fullName: env.VITE_ADMIN_NAME || 'Hazem (Admin)',
     role: 'admin',
-    password: 'AAIOH2040%%fF%',
+    password: env.VITE_ADMIN_PASSWORD || 'AAIOH2040%%fF%',
     builtin: true,
   },
   {

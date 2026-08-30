@@ -30,3 +30,17 @@ community-task-system/
 ├── db/       Migrations + RLS + RPCs + Views + Seed + اختبارات محلية
 └── frontend/ تطبيق React + TS — التشغيل: bash start.sh
 ```
+
+## 🚀 النشر على Vercel
+
+1. ارفع الريبو لـ GitHub (تم بالفعل) ثم Vercel → **Add New Project** → اختر الريبو
+2. **Root Directory:** `frontend` (مهم!)
+3. Framework Detect: **Vite** تلقائي — Build: `npm run build` — Output: `dist`
+4. **Environment Variables** (نفس قيم `frontend/.env`):
+   - `VITE_ADMIN_NAME` / `VITE_ADMIN_EMAIL` / `VITE_ADMIN_PASSWORD` — حساب الأدمن
+   - `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` — عند تفعيل Supabase
+   - `VITE_GATEWAY_URL` — رابط VPS بوابة الواتساب عند تجهيزها (مثال: `https://wa.domain.com`)
+5. Deploy — إعدادات SPA جاهزة في `frontend/vercel.json` (كل المسارات ترجع للتطبيق)
+
+> **ملاحظة معمارية:** Vercel يشغّل واجهة الموقع فقط. بوابة الواتساب (`wa-tools/`)
+> خدمة Node دائمة التشغيل — تُستضاف على VPS وتُربط عبر `VITE_GATEWAY_URL`.
