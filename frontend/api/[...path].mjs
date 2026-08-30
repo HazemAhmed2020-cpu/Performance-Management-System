@@ -2,9 +2,10 @@
  * CTPM API — Express على Vercel Serverless (نفس أصل الموقع: /api/*)
  * الدخول: JWT | البيانات: Neon PostgreSQL | الأمان مطبق هنا (بدل RLS)
  */
-const express = require('express');
-const { Pool } = require('pg');
-const jwt = require('jsonwebtoken');
+import express from 'express';
+import pg from 'pg';
+const { Pool } = pg;
+import jwt from 'jsonwebtoken';
 
 const app = express();
 app.use(express.json());
@@ -372,9 +373,10 @@ app.get('/api/health', (req, res) => {
 // معالج الأخطاء العام
 app.use((e, req, res, next) => fail(res, e));
 
-// Vercel export + تشغيل محلي للاختبار
-module.exports = app;
-if (require.main === module) {
+// Vercel: default export — محليًا: node 'api/[...path].mjs'
+export default app;
+const isMain = process.argv[1] && process.argv[1].endsWith('[...path].mjs');
+if (isMain) {
   const port = process.env.PORT || 3001;
   app.listen(port, () => console.log(`[ctpm-api] local on :${port}`));
 }
