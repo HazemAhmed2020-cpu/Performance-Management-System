@@ -23,10 +23,11 @@ interface Row {
 
 /** Portfolio Hub — مركز إدارة الأعضاء: مين شغال، التقييم، البونص والخصم */
 export default function PortfolioHubPage() {
-  const { members, assignments, adjustments, addAdjustment } = useDemo();
+  const { members, groups, tasks, assignments, adjustments, addAdjustment } = useDemo();
   const { user } = useAuth();
   const { push } = useToast();
   const [adjustFor, setAdjustFor] = useState<{ member: Member; sign: 1 | -1 } | null>(null);
+  const [detailFor, setDetailFor] = useState<Member | null>(null);
   const [amount, setAmount] = useState('1');
   const [reason, setReason] = useState('');
 
@@ -96,6 +97,13 @@ export default function PortfolioHubPage() {
           </span>
           <div>
             <p className="font-medium text-slate-800">{r.member.displayName}</p>
+            <div className="mt-0.5 flex flex-wrap gap-1">
+              {r.member.groupIds.length === 0
+                ? <span className="text-[11px] text-slate-400">بدون جروب</span>
+                : r.member.groupIds.map((gid) => (
+                    <Badge key={gid} tone="slate">{groups.find((g) => g.id === gid)?.name ?? '—'}</Badge>
+                  ))}
+            </div>
             {r.member.status === 'inactive'
               ? <Badge tone="amber">موقوف</Badge>
               : r.pending > 0
@@ -150,6 +158,9 @@ export default function PortfolioHubPage() {
           <Button variant="ghost" className="!px-2 !py-1 text-xs !text-rose-600 hover:!bg-rose-50" onClick={() => { setAmount('1'); setReason(''); setAdjustFor({ member: r.member, sign: -1 }); }}>
             − خصم
           </Button>
+          <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => setDetailFor(r.member)}>
+            📊 التفصيل
+          </Button>
           <Link to={`/members/${r.member.id}`} className="text-xs font-medium text-brand-600 hover:underline">
             التقييم ←
           </Link>
@@ -160,10 +171,7 @@ export default function PortfolioHubPage() {
 
   return (
     <>
-      <PageHeader
-        title="Portfolio Hub"
-        subtitle="إدارة الأعضاء — مين شغال، التقييم، البونص والخصم (داخلي بالكامل — لا يُرسل شيء للواتساب)"
-      />
+      <PageHeader title="Portfolio Hub" />
 
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="الأعضاء" value={totals.members} tone="slate" hint="كل الأعضاء غير المؤرشفين" />
@@ -194,6 +202,59 @@ export default function PortfolioHubPage() {
           </ul>
         </Card>
       )}
+
+      {/* Modal التفصيل: بونص/خصم كل مهمة */}
+      <Modal
+        open={!!detailFor}
+        onClose={() => setDetailFor(null)}
+        title={`📊 ${detailFor?.displayName ?? ''} — تفصيل البونص والخصم`}
+        wide
+      >
+        {detailFor && (() => {
+          const list = assignments
+            .filter((a) => a.memberId === detailFor.id && a.status !== 'cancelled')
+            .map((a) => ({ a, t: tasks.find((x) => x.id === a.taskId) }))
+            .filter((x) => x.t);
+          const manual = adjustments.filter((x) => x.memberId === detailFor.id);
+          return (
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-1 text-xs">
+                {detailFor.groupIds.length === 0 && <span className="text-slate-400">بدون جروب</span>}
+                {detailFor.groupIds.map((gid) => (
+                  <Badge key={gid} tone="brand">{groups.find((g) => g.id === gid)?.name ?? '—'}</Badge>
+                ))}
+              </div>
+              <ul className="divide-y divide-slate-100">
+                {list.map(({ a, t }) => (
+                  <li key={a.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                    <span className="min-w-40 flex-1 truncate font-medium text-slate-800">{t!.title}</span>
+                    <span className="flex flex-wrap gap-1">
+                      {a.assignedGroupIds.map((gid) => (
+                        <Badge key={gid} tone="slate">{groups.find((g) => g.id === gid)?.name ?? ''}</Badge>
+                      ))}
+                    </span>
+                    {a.pointsEarned > 0 && <Badge tone="green">+{a.pointsEarned}</Badge>}
+                    {a.pointsEarned < 0 && <Badge tone="rose">{a.pointsEarned}</Badge>}
+                    {(a.pointsEarned === 0) && <Badge tone="slate">{a.status === 'pending' ? 'Pending' : a.status === 'excused' ? 'Excused' : '0'}</Badge>}
+                  </li>
+                ))}
+                {manual.map((m) => (
+                  <li key={m.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                    <span className="min-w-40 flex-1 font-medium text-slate-600">
+                      {m.reason || (m.delta > 0 ? 'بونص يدوي' : 'خصم يدوي')}
+                    </span>
+                    <Badge tone={m.delta > 0 ? 'green' : 'rose'}>{m.delta > 0 ? `+${m.delta}` : m.delta}</Badge>
+                    <span className="text-[11px] text-slate-400">{m.by}</span>
+                  </li>
+                ))}
+                {list.length === 0 && manual.length === 0 && (
+                  <li className="py-4 text-center text-sm text-slate-400">لا مهام ولا تعديلات بعد</li>
+                )}
+              </ul>
+            </div>
+          );
+        })()}
+      </Modal>
 
       {/* Modal بونص/خصم */}
       <Modal
