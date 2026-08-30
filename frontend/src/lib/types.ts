@@ -155,3 +155,13 @@ export interface GroupStats {
   avgPointsPerMember: number | null;
   openTasks: number;
 }
+
+/** تعديل يدوي للنقاط: بونص (+) أو خصم (-) من المشرف */
+export interface BonusAdjustment {
+  id: string;
+  memberId: string;
+  delta: number;
+  reason?: string;
+  by: string;
+  at: Date;
+}

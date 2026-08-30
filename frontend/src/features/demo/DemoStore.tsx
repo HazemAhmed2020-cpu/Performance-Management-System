@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type {
-  AssignmentHistoryRow, AssignmentStatus, Group, Member, MemberStats, NotificationConfig,
+  AssignmentHistoryRow, AssignmentStatus, BonusAdjustment, Group, Member, MemberStats, NotificationConfig,
   NotificationOutbox, NotificationStatus, NotificationSummary, SendTaskInput,
   Task, TaskAssignment,
 } from '@/lib/types';
@@ -43,6 +43,9 @@ interface DemoCtx {
   removeMember: (memberId: string) => string;
   /** إضافة مجموعة جديدة — متاحة للأدمن والمشرف */
   addGroup: (input: { name: string; description?: string }) => string;
+  /** بونص/خصم يدوي لعضو */
+  addAdjustment: (memberId: string, delta: number, reason?: string) => void;
+  adjustments: BonusAdjustment[];
   /** تحديث WhatsApp Target ID لمجموعة */
   updateGroupTarget: (groupId: string, waTargetId: string) => void;
 
@@ -64,6 +67,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>(seedTasks);
   const [assignments, setAssignments] = useState<TaskAssignment[]>(seedAssignments);
   const [history, setHistory] = useState<AssignmentHistoryRow[]>([]);
+  const [adjustments, setAdjustments] = useState<BonusAdjustment[]>([]);
 
   const actor = user?.fullName ?? 'النظام';
 
@@ -209,6 +213,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     setMembers(seedMembers);
     setGroups(seedGroups);
     setOutbox([]);
+    setAdjustments([]);
   }, []);
 
   // ---------- إدارة الأعضاء (الأدمن والمشرف — الصلاحيات المحددة) ----------
@@ -264,6 +269,13 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     ]);
     return name;
   }, [groups]);
+
+  const addAdjustment: DemoCtx['addAdjustment'] = useCallback((memberId, delta, reason) => {
+    setAdjustments((list) => [
+      { id: genId('adj'), memberId, delta, reason: reason?.trim() || undefined, by: actor, at: new Date() },
+      ...list,
+    ]);
+  }, [actor]);
 
   const updateGroupTarget: DemoCtx['updateGroupTarget'] = useCallback((groupId, waTargetId) => {
     setGroups((list) =>
@@ -449,12 +461,12 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       topContributors: (limit, from, to) => topContributorsOf(members, tasks, assignments, limit, from, to),
       groupStatsList: (from, to) => groupStatsOf(groups, members, tasks, assignments, from, to),
       weekWindow,
-      updateAssignment, sendTask, cancelTask, closeTask, resetDemo, addMember, removeMember, addGroup,
+      updateAssignment, sendTask, cancelTask, closeTask, resetDemo, addMember, removeMember, addGroup, addAdjustment, adjustments,
       updateGroupTarget, notificationConfig, saveNotificationConfig, outbox,
       dispatchTaskNotifications, resendNotification,
     }),
     [groups, members, tasks, assignments, history, updateAssignment, sendTask, cancelTask, closeTask,
-      resetDemo, addMember, removeMember, addGroup, updateGroupTarget, notificationConfig,
+      resetDemo, addMember, removeMember, addGroup, addAdjustment, adjustments, updateGroupTarget, notificationConfig,
       saveNotificationConfig, outbox, dispatchTaskNotifications, resendNotification],
   );
 
