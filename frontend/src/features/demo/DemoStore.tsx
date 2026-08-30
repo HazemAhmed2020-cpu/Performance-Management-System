@@ -470,7 +470,10 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   ): Promise<{ status: NotificationStatus; error?: string }> {
     if (cfg.dryRun) return { status: 'dry_run' };
     // مسار الموقع المحمي: بدون أي مفاتيح في المتصفح — الحماية بالقالب + القائمة البيضاء + حد الإرسال
-    const gwBase = ((import.meta.env.VITE_GATEWAY_URL as string | undefined) || '').replace(/\/+$/, '');
+    const gwBase = (
+      (import.meta.env.VITE_GATEWAY_URL as string | undefined)
+      || 'https://performance-management-system-production-9599.up.railway.app'
+    ).replace(/\/+$/, '');
     const url = cfg.webhookUrl.trim() || (gwBase ? `${gwBase}/site-send` : '/gateway/site-send');
     try {
       const res = await fetch(url, {

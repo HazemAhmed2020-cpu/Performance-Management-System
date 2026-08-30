@@ -7,7 +7,11 @@ import { useDemo } from '@/features/demo/DemoStore';
  * الحالات: offline (غير متصلة) | qr (متاح للمسح) | linked (الرقم مربوط) | notlinked (غير متصل)
  */
 
-const RAW_GW = ((import.meta.env.VITE_GATEWAY_URL as string | undefined) || '').trim();
+// رابط البوابة: من متغير البيئة، أو القيمة الافتراضية (بوابة Railway الدائمة — رابط عام محمي بالدرع)
+const RAW_GW = (
+  (import.meta.env.VITE_GATEWAY_URL as string | undefined)
+  || 'https://performance-management-system-production-9599.up.railway.app'
+).trim();
 const GATEWAY_URL = RAW_GW.replace(/\/+$/, ''); // بدون تكرار slash
 const STATE_URL = GATEWAY_URL ? `${GATEWAY_URL}/state` : '/gateway/state';
 
