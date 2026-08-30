@@ -101,10 +101,9 @@ export default function WhatsAppLinkCard() {
           {error && <p className="mt-1 text-xs">{error}</p>}
           {!RAW_GW && (
             <p className="mt-2 text-xs leading-relaxed">
-              أضف في Vercel ← Environment Variables: <br />
-              <code dir="ltr" className="font-mono">VITE_GATEWAY_URL = https://3978-iwvdlkx29ud7kv91icv3a.e2b.app</code>
-              <br />
-              ثم Redeploy (أو رابط الـ VPS الدائم عند تجهيزه).
+              البوابة تحتاج استضافة دائمة (Railway/Koyeb/VPS) — الخطوات كاملة في
+              <b> wa-tools/DEPLOY.md</b> بالريبو. بعد النشر: أضف
+              <code dir="ltr" className="font-mono"> VITE_GATEWAY_URL </code> في Vercel ← Redeploy.
             </p>
           )}
         </div>
