@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, Input, PageHeader, Select } from '@/components/ui/primitives';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
@@ -36,28 +36,26 @@ export default function SettingsPage() {
   }
 
   // ---------- إدارة المشرفين ----------
-  const [accounts, setAccounts] = useState<DemoAccount[]>(() => listAccounts());
+  const [accounts, setAccounts] = useState<DemoAccount[]>([]);
+
+  useEffect(() => { listAccounts().then(setAccounts).catch(() => {}); }, []);
   const [addOpen, setAddOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<DemoAccount | null>(null);
   const [form, setForm] = useState({ fullName: '', email: '', password: '', role: 'supervisor' });
   const [formError, setFormError] = useState<string | null>(null);
 
-  function refreshAccounts() {
-    setAccounts(listAccounts());
-  }
-
-  function onAddAccount() {
+  async function onAddAccount() {
     try {
       if (!form.fullName.trim()) throw new Error('الاسم مطلوب');
       if (!form.email.trim()) throw new Error('البريد الإلكتروني مطلوب');
       if (form.password.length < 6) throw new Error('كلمة المرور: 6 أحرف على الأقل');
-      addAccount({
+      await addAccount({
         fullName: form.fullName,
         email: form.email,
         password: form.password,
         role: form.role as 'admin' | 'supervisor',
       });
-      refreshAccounts();
+      listAccounts().then(setAccounts).catch(() => {});
       push(`✅ أُضيف ${form.role === 'admin' ? 'الأدمن' : 'المشرف'} "${form.fullName.trim()}" — يقدر يسجل دخول فوراً`, 'success');
       setAddOpen(false);
       setForm({ fullName: '', email: '', password: '', role: 'supervisor' });
@@ -67,11 +65,11 @@ export default function SettingsPage() {
     }
   }
 
-  function onRemoveAccount() {
+  async function onRemoveAccount() {
     if (!removeTarget) return;
     try {
-      removeAccount(removeTarget.userId);
-      refreshAccounts();
+      await removeAccount(removeTarget.userId);
+      listAccounts().then(setAccounts).catch(() => {});
       push(`تم حذف حساب "${removeTarget.fullName}" — لن يستطيع تسجيل الدخول بعد الآن`, 'info');
     } catch (e) {
       push(e instanceof Error ? e.message : 'خطأ', 'error');

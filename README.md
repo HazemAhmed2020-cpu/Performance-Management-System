@@ -36,11 +36,17 @@ community-task-system/
 1. ارفع الريبو لـ GitHub (تم بالفعل) ثم Vercel → **Add New Project** → اختر الريبو
 2. **Root Directory:** `frontend` (مهم!)
 3. Framework Detect: **Vite** تلقائي — Build: `npm run build` — Output: `dist`
-4. **Environment Variables** (نفس قيم `frontend/.env`):
-   - `VITE_ADMIN_NAME` / `VITE_ADMIN_EMAIL` / `VITE_ADMIN_PASSWORD` — حساب الأدمن
-   - `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` — عند تفعيل Supabase
-   - `VITE_GATEWAY_URL` — رابط VPS بوابة الواتساب عند تجهيزها (مثال: `https://wa.domain.com`)
+4. **Environment Variables**:
+   - `DATABASE_URL` — رابط Neon **المباشر** (بدون `-pooler`) — قاعدة البيانات + الـ API
+   - `JWT_SECRET` — سر الجلسات (مثال قوي: `ctpm-prod-9f4e2b7a1c8d3f6e`)
+   - (اختياري للديمو المحلي فقط: `VITE_ADMIN_*`)
+   - `VITE_GATEWAY_URL` — رابط VPS بوابة الواتساب عند تجهيزها
 5. Deploy — إعدادات SPA جاهزة في `frontend/vercel.json` (كل المسارات ترجع للتطبيق)
 
 > **ملاحظة معمارية:** Vercel يشغّل واجهة الموقع فقط. بوابة الواتساب (`wa-tools/`)
 > خدمة Node دائمة التشغيل — تُستضاف على VPS وتُربط عبر `VITE_GATEWAY_URL`.
+
+## 🗄️ قاعدة البيانات: Neon PostgreSQL
+- الـ Schema الكامل في `db/neon-schema.sql` (مطبق بالفعل على مشروع Neon)
+- الـ API في `frontend/api/[...path].cjs` — Express على Vercel Serverless (JWT + bcrypt داخل PG)
+- الدخول الحقيقي: البريد `hazemsaifallden2040@gmail.com` (مخزن bcrypt داخل Neon)

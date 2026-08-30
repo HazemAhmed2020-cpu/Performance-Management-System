@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
-import { isDemoMode } from '@/features/auth/api';
 import { Badge } from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
 
@@ -90,11 +89,6 @@ export default function Layout({ children }: { children?: ReactNode }) {
 
       {/* Main */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {isDemoMode && (
-          <div className="bg-amber-100 px-4 py-1.5 text-center text-xs font-medium text-amber-900">
-            ⚡ وضع تجريبي ببيانات محلية — اربط Supabase عبر متغيرات البيئة للتحويل للتشغيل الحقيقي
-          </div>
-        )}
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8">
           {children ?? <Outlet />}
         </main>
