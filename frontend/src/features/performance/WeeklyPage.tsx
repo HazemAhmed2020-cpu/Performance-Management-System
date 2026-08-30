@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Badge, Card, PageHeader, Select } from '@/components/ui/primitives';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { useDemo } from '@/features/demo/DemoStore';
+import { monthWindow } from '@/lib/demo-data';
 import type { MemberStats } from '@/lib/types';
 import { fmtDeadline } from '@/lib/utils';
 
@@ -9,9 +10,9 @@ type Period = 'this' | 'last' | 'all';
 
 export default function WeeklyPage() {
   const [period, setPeriod] = useState<Period>('this');
-  const { tasks, memberStats, weekWindow } = useDemo();
+  const { tasks, memberStats } = useDemo();
 
-  const window = period === 'all' ? undefined : weekWindow(period);
+  const window = period === 'all' ? undefined : monthWindow(period);
 
   const rows = memberStats(window?.from, window?.to).sort(
     (a, b) => b.totalPoints - a.totalPoints,
@@ -37,11 +38,11 @@ export default function WeeklyPage() {
   return (
     <>
       <PageHeader
-        title="Weekly Performance"
+        title="Monthly Performance"
         actions={
           <Select value={period} onChange={(e) => setPeriod(e.target.value as Period)} className="w-44">
-            <option value="this">هذا الأسبوع</option>
-            <option value="last">الأسبوع الماضي</option>
+            <option value="this">الشهر الحالي</option>
+            <option value="last">الشهر الماضي</option>
             <option value="all">كل الفترات</option>
           </Select>
         }

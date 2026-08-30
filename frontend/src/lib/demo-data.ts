@@ -201,6 +201,17 @@ export function groupStatsOf(
     });
 }
 
+export function monthWindow(mode: 'this' | 'last'): { from: Date; to: Date } {
+  const now = new Date();
+  const from = new Date(now.getFullYear(), now.getMonth(), 1);
+  const to = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  if (mode === 'last') {
+    from.setMonth(from.getMonth() - 1);
+    to.setMonth(to.getMonth() - 1);
+  }
+  return { from, to };
+}
+
 export function weekWindow(mode: 'this' | 'last'): { from: Date; to: Date } {
   const day = now.getDay();
   const daysSinceSaturday = (day + 1) % 7;

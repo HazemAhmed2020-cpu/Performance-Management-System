@@ -32,7 +32,7 @@ export default function App() {
       <Route path="/members/:id" element={<RequireAuth><MemberPerformancePage /></RequireAuth>} />
       <Route path="/tasks" element={<RequireAuth><TasksPage /></RequireAuth>} />
       <Route path="/portfolio" element={<RequireAuth><PortfolioHubPage /></RequireAuth>} />
-      <Route path="/weekly" element={<RequireAuth><WeeklyPage /></RequireAuth>} />
+      <Route path="/monthly" element={<RequireAuth><WeeklyPage /></RequireAuth>} />
       <Route
         path="/settings"
         element={
