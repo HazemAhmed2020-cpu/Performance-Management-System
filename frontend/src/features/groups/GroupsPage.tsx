@@ -50,9 +50,7 @@ export default function GroupsPage() {
   return (
     <>
       <PageHeader
-        title="Groups"
-        subtitle="المجموعات وأداؤها الإجمالي — الإضافة متاحة للأدمن والمشرف"
-        actions={
+        title="Groups"        actions={
           <Button variant="primary" onClick={() => setAddOpen(true)}>
             + مجموعة جديدة
           </Button>

@@ -38,7 +38,6 @@ export default function GroupDetailsPage() {
     <>
       <PageHeader
         title={group.name}
-        subtitle={group.description}
         actions={<Link to="/groups" className="text-sm font-medium text-brand-600 hover:underline">→ كل المجموعات</Link>}
       />
 

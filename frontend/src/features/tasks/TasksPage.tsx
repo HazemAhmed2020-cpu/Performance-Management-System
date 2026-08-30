@@ -120,9 +120,7 @@ export default function TasksPage() {
   return (
     <>
       <PageHeader
-        title="Tasks"
-        subtitle="كل المهام — قيّم بالضغط على شارات الأعضاء"
-        actions={
+        title="Tasks"        actions={
           <Button variant="primary" onClick={() => setSendOpen(true)}>⚡ Send Task</Button>
         }
       />

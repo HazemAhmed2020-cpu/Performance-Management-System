@@ -145,9 +145,7 @@ export default function MembersPage() {
   return (
     <>
       <PageHeader
-        title="Members"
-        subtitle="أعضاء الـ Community وعضوياتهم وأداؤهم — الإضافة والإزالة متاحة للأدمن والمشرف"
-        actions={
+        title="Members"        actions={
           <Button variant="primary" onClick={() => setAddOpen(true)}>+ إضافة عضو</Button>
         }
       />

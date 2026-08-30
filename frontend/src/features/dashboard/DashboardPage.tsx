@@ -78,7 +78,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Dashboard" subtitle="نظرة شاملة على أداء الـ Community — البيانات تتحدث فوراً مع كل تقييم" />
+      <PageHeader title="Dashboard" />
 
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-7">
         <StatCard label="الأعضاء" value={counts.totalMembers} hint={`${counts.activeMembers} نشط`} tone="slate" />

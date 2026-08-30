@@ -82,7 +82,6 @@ export default function MemberPerformancePage() {
     <>
       <PageHeader
         title={member.displayName}
-        subtitle={`انضم ${fmtDate(member.joinDate)} · ${member.groupIds.length} عضوية`}
         actions={<Link to="/members" className="text-sm font-medium text-brand-600 hover:underline">→ كل الأعضاء</Link>}
       />
 

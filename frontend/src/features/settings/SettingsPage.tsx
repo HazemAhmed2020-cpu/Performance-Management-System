@@ -85,7 +85,7 @@ export default function SettingsPage() {
   }
   return (
     <>
-      <PageHeader title="Settings" subtitle="إعدادات النظام — متاحة للـ Admin فقط" />
+      <PageHeader title="Settings" />
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* ربط الواتساب + الـ QR + التعبئة التلقائية (أدمن فقط) */}

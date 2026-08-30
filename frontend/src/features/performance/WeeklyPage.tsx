@@ -3,7 +3,7 @@ import { Badge, Card, PageHeader, Select } from '@/components/ui/primitives';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { useDemo } from '@/features/demo/DemoStore';
 import type { MemberStats } from '@/lib/types';
-import { fmtDate, fmtDeadline } from '@/lib/utils';
+import { fmtDeadline } from '@/lib/utils';
 
 type Period = 'this' | 'last' | 'all';
 
@@ -38,11 +38,6 @@ export default function WeeklyPage() {
     <>
       <PageHeader
         title="Weekly Performance"
-        subtitle={
-          window
-            ? `نافذة التقرير: ${fmtDate(window.from)} — ${fmtDate(window.to)}`
-            : 'كل الفترات'
-        }
         actions={
           <Select value={period} onChange={(e) => setPeriod(e.target.value as Period)} className="w-44">
             <option value="this">هذا الأسبوع</option>
