@@ -150,9 +150,10 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const updateAssignment: DemoCtx['updateAssignment'] = useCallback(
     async (assignmentId, patch) => {
       if (isLive) {
-        await apiJson(`/assignments/${assignmentId}`, {
-          method: 'PATCH',
+        await apiJson('/assignment-update', {
+          method: 'POST',
           body: JSON.stringify({
+            id: assignmentId,
             status: patch.status,
             completionDate:
               patch.status === 'completed' && patch.completionDate
@@ -264,7 +265,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   // ---------- cancel / close (نفس قواعد RPCs) ----------
   const cancelTask: DemoCtx['cancelTask'] = useCallback(
     async (taskId) => {
-      if (isLive) await apiJson(`/tasks/${taskId}/cancel`, { method: 'POST' });
+      if (isLive) await apiJson('/task-cancel', { method: 'POST', body: JSON.stringify({ id: taskId }) });
       const task = tasks.find((t) => t.id === taskId);
       if (!task || task.status !== 'active') throw new Error('المهمة غير موجودة أو غير نشطة');
       let cancelled = 0;
@@ -285,7 +286,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   );
 
   const closeTask: DemoCtx['closeTask'] = useCallback(async (taskId) => {
-      if (isLive) await apiJson(`/tasks/${taskId}/close`, { method: 'POST' });
+      if (isLive) await apiJson('/task-close', { method: 'POST', body: JSON.stringify({ id: taskId }) });
     setTasks((list) =>
       list.map((t) =>
         t.id === taskId && t.status === 'active'
@@ -333,7 +334,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     const m = members.find((x) => x.id === memberId);
     if (!m) throw new Error('العضو غير موجود');
     if (isLive) {
-      await apiJson(`/members/${memberId}`, { method: 'PATCH', body: JSON.stringify({ remove: true }) });
+      await apiJson('/member-update', { method: 'POST', body: JSON.stringify({ id: memberId, remove: true }) });
       setMembers((list) => list.filter((x) => x.id !== memberId));
       setAssignments((list) => list.filter((a) => a.memberId !== memberId));
       setHistory((h) => h.filter((x) => x.memberId !== memberId));
@@ -395,7 +396,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
   const updateGroupTarget: DemoCtx['updateGroupTarget'] = useCallback(async (groupId, waTargetId) => {
     if (isLive) {
-      await apiJson(`/groups/${groupId}`, { method: 'PATCH', body: JSON.stringify({ waTargetId }) });
+      await apiJson('/group-update', { method: 'POST', body: JSON.stringify({ id: groupId, waTargetId }) });
     }
     setGroups((list) =>
       list.map((g) => (g.id === groupId ? { ...g, waTargetId: waTargetId.trim() || undefined } : g)),

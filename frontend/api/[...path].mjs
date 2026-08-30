@@ -123,11 +123,13 @@ app.post('/api/users', auth, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-app.delete('/api/users/:id', auth, async (req, res) => {
+app.post('/api/user-delete', auth, async (req, res) => {
   if (!isAdmin(req)) return res.status(403).json({ error: 'Admin فقط' });
-  if (req.params.id === req.user.sub) return res.status(400).json({ error: 'لا يمكن حذف حسابك الحالي' });
+  const uid = (req.body || {}).id;
+  if (!uid) return res.status(400).json({ error: 'id مطلوب' });
+  if (uid === req.user.sub) return res.status(400).json({ error: 'لا يمكن حذف حسابك الحالي' });
   try {
-    const { rowCount } = await pool.query('delete from public.app_users where id=$1', [req.params.id]);
+    const { rowCount } = await pool.query('delete from public.app_users where id=$1', [uid]);
     if (!rowCount) return res.status(404).json({ error: 'غير موجود' });
     ok(res, { ok: true });
   } catch (e) { fail(res, e); }
@@ -163,13 +165,13 @@ app.post('/api/groups', auth, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-app.patch('/api/groups/:id', auth, async (req, res) => {
+app.post('/api/group-update', auth, async (req, res) => {
   if (!isAdmin(req)) return res.status(403).json({ error: 'تعديل الجروبات للأدمن فقط' });
   try {
-    const { waTargetId } = req.body || {};
+    const { id, waTargetId } = req.body || {};
     const { rows } = await pool.query(
       'update public.groups set wa_target_id=$2, updated_at=now() where id=$1 returning id, wa_target_id',
-      [req.params.id, waTargetId?.trim() || null]
+      [id, waTargetId?.trim() || null]
     );
     if (!rows[0]) return res.status(404).json({ error: 'غير موجودة' });
     ok(res, rows[0]);
@@ -210,28 +212,29 @@ app.post('/api/members', auth, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-app.patch('/api/members/:id', auth, async (req, res) => {
+app.post('/api/member-update', auth, async (req, res) => {
+  const memberUpdateId = (req.body || {}).id;
   try {
     const { displayName, status, groupIds, remove } = req.body || {};
     if (remove) {
-      await asUser(req, (c) => c.query('delete from public.task_assignments where member_id=$1', [req.params.id]));
-      await asUser(req, (c) => c.query('delete from public.bonus_adjustments where member_id=$1', [req.params.id]));
-      await asUser(req, (c) => c.query('delete from public.member_groups where member_id=$1', [req.params.id]));
-      await asUser(req, (c) => c.query('delete from public.members where id=$1', [req.params.id]));
+      await asUser(req, (c) => c.query('delete from public.task_assignments where member_id=$1', [memberUpdateId]));
+      await asUser(req, (c) => c.query('delete from public.bonus_adjustments where member_id=$1', [memberUpdateId]));
+      await asUser(req, (c) => c.query('delete from public.member_groups where member_id=$1', [memberUpdateId]));
+      await asUser(req, (c) => c.query('delete from public.members where id=$1', [memberUpdateId]));
       return ok(res, { ok: true });
     }
     const r = await asUser(req, async (c) => {
       if (displayName?.trim() || status)
         await c.query('update public.members set display_name=coalesce($2, display_name), status=coalesce($3, status) where id=$1',
-          [req.params.id, displayName?.trim() || null, status || null]);
+          [memberUpdateId, displayName?.trim() || null, status || null]);
       if (Array.isArray(groupIds)) {
-        await c.query('update public.member_groups set removed_at=now(), removed_by=$2 where member_id=$1 and removed_at is null', [req.params.id, req.user.sub]);
+        await c.query('update public.member_groups set removed_at=now(), removed_by=$2 where member_id=$1 and removed_at is null', [memberUpdateId, req.user.sub]);
         for (const gid of groupIds)
           await c.query(`update public.member_groups set removed_at=null, removed_by=null where member_id=$1 and group_id=$2`,
-            [req.params.id, gid]);
+            [memberUpdateId, gid]);
         await c.query(`insert into public.member_groups (member_id, group_id, added_by)
                        select $1, g, $3 from unnest($2::uuid[]) g on conflict do nothing`,
-          [req.params.id, groupIds, req.user.sub]);
+          [memberUpdateId, groupIds, req.user.sub]);
       }
       return true;
     });
@@ -271,23 +274,24 @@ app.post('/api/tasks', auth, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-app.post('/api/tasks/:id/cancel', auth, async (req, res) => {
+app.post('/api/task-cancel', auth, async (req, res) => {
   try {
-    const { rows } = await asUser(req, (c) => c.query('select public.cancel_task($1) as cancelled', [req.params.id]));
+    const tid = (req.body || {}).id;
+    const { rows } = await asUser(req, (c) => c.query('select public.cancel_task($1) as cancelled', [tid]));
     ok(res, { cancelled: rows[0].cancelled });
   } catch (e) { fail(res, e); }
 });
 
-app.post('/api/tasks/:id/close', auth, async (req, res) => {
+app.post('/api/task-close', auth, async (req, res) => {
   try {
-    await asUser(req, (c) => c.query('select public.close_task($1)', [req.params.id]));
+    await asUser(req, (c) => c.query('select public.close_task($1)', [(req.body || {}).id]));
     ok(res, { ok: true });
   } catch (e) { fail(res, e); }
 });
 
-app.patch('/api/assignments/:id', auth, async (req, res) => {
+app.post('/api/assignment-update', auth, async (req, res) => {
   try {
-    const { status, completionDate, notes } = req.body || {};
+    const { id, status, completionDate, notes } = req.body || {};
     if (!['pending', 'completed', 'not_completed', 'excused'].includes(status))
       return res.status(400).json({ error: 'حالة غير صحيحة' });
     const { rows } = await asUser(req, (c) =>
@@ -296,7 +300,7 @@ app.patch('/api/assignments/:id', auth, async (req, res) => {
            completion_date = case when $2='completed' then $3::date else null end,
            notes = coalesce($4, notes)
          where id=$1 returning id, status, points_earned as "pointsEarned"`,
-        [req.params.id, status, status === 'completed' ? (completionDate || new Date().toISOString().slice(0, 10)) : null, notes ?? null]
+        [id, status, status === 'completed' ? (completionDate || new Date().toISOString().slice(0, 10)) : null, notes ?? null]
       )
     );
     if (!rows[0]) return res.status(404).json({ error: 'السجل غير موجود' });
@@ -332,7 +336,7 @@ app.post('/api/adjustments', auth, async (req, res) => {
 });
 
 // ---------- Stats ----------
-app.get('/api/stats/members', auth, async (req, res) => {
+app.get('/api/stats-members', auth, async (req, res) => {
   try {
     const from = req.query.from || '1970-01-01';
     const to = req.query.to || '2999-01-01';
@@ -341,7 +345,7 @@ app.get('/api/stats/members', auth, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-app.get('/api/stats/groups', auth, async (req, res) => {
+app.get('/api/stats-groups', auth, async (req, res) => {
   try {
     const from = req.query.from || '1970-01-01';
     const to = req.query.to || '2999-01-01';

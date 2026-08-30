@@ -177,7 +177,7 @@ export async function addAccount(input: {
 
 export async function removeAccount(userId: string): Promise<void> {
   if (await probeApi()) {
-    await api(`/users/${userId}`, { method: 'DELETE' });
+    await api('/user-delete', { method: 'POST', body: JSON.stringify({ id: userId }) });
     return;
   }
   const accounts = ensureStore();
