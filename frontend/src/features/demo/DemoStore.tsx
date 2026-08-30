@@ -73,7 +73,7 @@ interface DemoCtx {
   /** إضافة مجموعة جديدة — متاحة للأدمن والمشرف */
   addGroup: (input: { name: string; description?: string }) => Promise<string>;
   /** بونص/خصم يدوي لعضو (Minus بدون سبب يُرفض) */
-  addScoreEvent: (input: { memberId: string; type: 'bonus' | 'minus'; points: number; reason: string; taskId?: string }) => Promise<void>;
+  addScoreEvent: (input: { memberId: string; type: 'bonus' | 'minus'; points: number; reason: string; taskId?: string; groupId?: string }) => Promise<void>;
   scoreEvents: ScoreEvent[];
   /** قديم: بونص/خصم بدون ربط مهمة */
   addAdjustment: (memberId: string, delta: number, reason?: string) => Promise<void>;
@@ -426,11 +426,12 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({
           memberId: input.memberId, type: input.type, points: input.points,
           reason: input.reason.trim(), taskId: input.taskId || undefined,
+          groupId: input.groupId || undefined,
         }),
       });
       const task = tasks.find((t) => t.id === input.taskId);
       const tAssign = assignments.find((a) => a.memberId === input.memberId && a.taskId === input.taskId);
-      const gid = tAssign?.assignedGroupIds?.[0];
+      const gid = input.groupId || tAssign?.assignedGroupIds?.[0];
       setScoreEvents((list) => [
         {
           id: r.id, memberId: input.memberId, taskId: input.taskId ?? null,

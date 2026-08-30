@@ -138,24 +138,7 @@ create table public.member_score_events (
 );
 create index score_events_member_idx on public.member_score_events (member_id, created_at desc);
 
-create or replace function public.tg_write_score_event()
-returns trigger language plpgsql as $$
-begin
-  if tg_op='UPDATE' and new.status = old.status then return new; end if;
-  if new.status = 'completed' then
-    insert into public.member_score_events (member_id, task_id, group_id, type, points, reason, supervisor_id, created_at)
-    values (new.member_id, new.task_id, new.assigned_group_ids[1], 'bonus', new.points_snapshot,
-            coalesce(new.notes, 'إنجاز المهمة'), new.updated_by, coalesce(new.finalized_at, now()));
-  elsif new.status = 'not_completed' then
-    insert into public.member_score_events (member_id, task_id, group_id, type, points, reason, supervisor_id, created_at)
-    values (new.member_id, new.task_id, new.assigned_group_ids[1], 'minus', new.points_snapshot,
-            coalesce(new.notes, 'عدم تنفيذ المهمة'), new.updated_by, coalesce(new.finalized_at, now()));
-  end if;
-  return new;
-end $$;
-create trigger write_score_event
-  after insert or update of status on public.task_assignments
-  for each row execute function public.tg_write_score_event();
+-- (الأحداث يدوية بالكامل من نموذج التقييم — لا Trigger تلقائي)
 
 -- ---------- settings ----------
 create table public.settings (

@@ -72,11 +72,15 @@ export default function GroupsPage() {
 
               <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-3 text-center">
                 <div>
-                  <p className="text-lg font-black text-slate-800">{s.activeMembers}</p>
+                  {s.activeMembers > 0
+                    ? <p className="text-lg font-black text-slate-800">{s.activeMembers}</p>
+                    : <p className="text-[11px] font-medium leading-5 text-slate-400">لا يوجد أعضاء حاليًا</p>}
                   <p className="text-[11px] text-slate-500">أعضاء نشطون</p>
                 </div>
                 <div>
-                  <p className="text-lg font-black text-slate-800">{s.openTasks}</p>
+                  {s.openTasks > 0
+                    ? <p className="text-lg font-black text-slate-800">{s.openTasks}</p>
+                    : <p className="text-[11px] font-medium leading-5 text-slate-400">لا توجد مهام حاليًا</p>}
                   <p className="text-[11px] text-slate-500">مهام مفتوحة</p>
                 </div>
                 <div>
@@ -88,9 +92,11 @@ export default function GroupsPage() {
               <div>
                 <div className="mb-1 flex justify-between text-xs text-slate-500">
                   <span>نسبة الإنجاز</span>
-                  <span className="font-bold text-emerald-700">{pctText(s.completionRate)}</span>
+                  {s.completionRate === null
+                    ? <span className="font-medium text-slate-400">لا توجد مهام محسومة بعد</span>
+                    : <span className="font-bold text-emerald-700">{pctText(s.completionRate)}</span>}
                 </div>
-                <ProgressBar value={s.completionRate ?? 0} tone="green" />
+                {s.completionRate !== null && <ProgressBar value={s.completionRate} tone="green" />}
               </div>
 
               {isAdmin && (

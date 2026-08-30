@@ -19,7 +19,7 @@ export function AssignmentStatusBadge({
       assignment.completionDate.getTime() > task.deadline.getTime() &&
       !sameDay(assignment.completionDate, task.deadline);
     return late
-      ? <Badge tone="orange">Late ✓</Badge>
+      ? <Badge tone="orange">Completed Late</Badge>
       : <Badge tone="green">On Time ✓</Badge>;
   }
   if (status === 'pending') {
