@@ -74,7 +74,7 @@ export default function WhatsAppLinkCard() {
   return (
     <Card className="space-y-4 md:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold text-slate-800">📲 ربط WhatsApp — استخراج آمن لمرة واحدة</h2>
+        <h2 className="font-bold text-slate-800">📲 ربط WhatsApp — رقم الإرسال</h2>
         <Badge tone={reachable === false ? 'rose' : senderLinked ? 'green' : extracted ? 'green' : 'amber'}>
           {reachable === false
             ? 'البوابة غير شغالة'
@@ -89,9 +89,9 @@ export default function WhatsAppLinkCard() {
       </div>
 
       <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800">
-        🔒 <b>وضع الخصوصية:</b> حسابك الشخصي اتوصل مرة واحدة لاستخراج معرفات الجروبات فقط ثم
-        <b> اتلغى ربطه نهائياً</b>. للإرسال التلقائي (أي مشرف يعمل Task توصل الجروب) يُربط
-        <b> رقم مخصص للمجتمع</b> من تحت — يظل متصلاً للإرسال فقط، والمشرفون لا يرون شيئاً عنه.
+        ✅ معرفات الجروبات <b>مستخرجة ومحفوظة خلاص</b> — مش محتاجين أي مسح ليها تاني.
+        الـ QR ده لوظيفة واحدة بس: <b>ربط رقم الإرسال المخصص للمجتمع</b> اللي هيوصل إشعارات
+        المهام للجروبات تلقائياً. حسابك الشخصي غير متوصل بأي شكل.
       </p>
 
       {reachable === false && (
@@ -112,7 +112,7 @@ export default function WhatsAppLinkCard() {
           </div>
         )}
         <p className="text-center text-xs leading-relaxed text-slate-600">
-          امسح من الموبايل: واتساب ← الإعدادات ← <b>الأجهزة المرتبطة</b> ← ربط جهاز
+          امسح <b>برقم المجتمع المخصص</b> (مش حسابك الشخصي): واتساب ← الإعدادات ← <b>الأجهزة المرتبطة</b> ← ربط جهاز
         </p>
         {gw?.status && <p className="text-[11px] text-slate-400">{gw.status}</p>}
       </div>
