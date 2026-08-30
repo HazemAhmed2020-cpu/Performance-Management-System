@@ -118,17 +118,9 @@ export default function WhatsAppLinkCard() {
       </div>
 
       {reachable && !allJids && (
-        <div className="flex flex-col items-center gap-3 rounded-xl bg-slate-50 p-4">
-          {gw?.qr ? (
-            <img src={gw.qr} alt="WhatsApp QR" className="rounded-xl bg-white p-2 shadow" width={280} height={280} />
-          ) : (
-            <div className="h-[280px] w-[280px] animate-pulse rounded-xl bg-slate-200" />
-          )}
-          <p className="text-center text-sm text-slate-600">
-            من الموبايل: واتساب ← الإعدادات ← <b>الأجهزة المرتبطة</b> ← ربط جهاز ← امسح الكود
-          </p>
-          <p className="text-xs text-slate-400">{gw?.status}</p>
-        </div>
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {gw?.status ?? 'جارٍ تجهيز الجروبات…'} — امسح الـ QR أعلاه لإتمام الاستخراج
+        </p>
       )}
 
       {reachable && allJids && (
@@ -159,18 +151,10 @@ export default function WhatsAppLinkCard() {
               🟢 رقم الإرسال متصل — أي Send Task من أي مشرف بيوصل الجروبات المحددة تلقائياً
             </p>
           ) : (
-            <div className="flex flex-col items-center gap-2 rounded-xl bg-slate-50 p-3">
-              {gw?.qr ? (
-                <img src={gw.qr} alt="Sender QR" className="rounded-lg bg-white p-2 shadow" width={210} height={210} />
-              ) : (
-                <div className="h-[210px] w-[210px] animate-pulse rounded-lg bg-slate-200" />
-              )}
-              <p className="text-center text-xs leading-relaxed text-slate-600">
-                لتفعيل الإرسال التلقائي: امسح الـ QR ده <b>برقم واتساب مخصص للمجتمع</b> (مش حسابك الشخصي) —
-                الرقم ده يفضل متصلاً وبيبعت رسايل المهام للجروبات فقط، ومحدش يقدر يقرأ منه أي حاجة
-              </p>
-              <p className="text-[11px] text-slate-400">{gw?.status}</p>
-            </div>
+            <p className="rounded-lg bg-slate-100 px-3 py-2 text-xs leading-relaxed text-slate-600">
+              رقم الإرسال لسه مش مربوط — امسح الـ QR أعلاه <b>برقم واتساب مخصص للمجتمع</b> (مش حسابك الشخصي)
+              لتفعيل توصيل المهام للجروبات تلقائياً
+            </p>
           )}
         </div>
       )}
