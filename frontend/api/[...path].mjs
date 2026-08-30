@@ -196,19 +196,34 @@ app.post('/api/members', auth, async (req, res) => {
   try {
     const { displayName, groupIds, status, joinDate } = req.body || {};
     if (!displayName?.trim()) return res.status(400).json({ error: 'الاسم مطلوب' });
-    const r = await asUser(req, async (c) => {
-      const { rows } = await c.query(
-        `insert into public.members (display_name, status, join_date) values ($1,$2,$3) returning id`,
-        [displayName.trim(), status === 'inactive' ? 'inactive' : 'active', joinDate || null]
-      );
-      const id = rows[0].id;
-      for (const gid of groupIds || []) {
-        await c.query('insert into public.member_groups (member_id, group_id, added_by) values ($1,$2,$3) on conflict do nothing',
-          [id, gid, req.user.sub]);
+    // معاملة واحدة: العضو + عضويات المجموعات — أو لا شيء (Rollback كامل)
+    const id = await asUser(req, async (c) => {
+      await c.query('begin');
+      try {
+        const ins = await c.query(
+          `insert into public.members (display_name, status, join_date) values ($1,$2,$3) returning id, display_name`,
+          [displayName.trim(), status === 'inactive' ? 'inactive' : 'active', joinDate || null]
+        );
+        if (!ins.rowCount || !ins.rows?.length) throw new Error('فشل حفظ العضو في القاعدة');
+        const newId = ins.rows[0].id;
+        for (const gid of groupIds || []) {
+          const g = await c.query(
+            `insert into public.member_groups (member_id, group_id, added_by) values ($1,$2,$3)
+             on conflict (member_id, group_id) do update set removed_at = null, removed_by = null
+             returning member_id`,
+            [newId, gid, req.user.sub]
+          );
+          if (!g.rowCount) throw new Error('فشل ربط العضو بالمجموعة');
+        }
+        await c.query('commit');
+        return newId;
+      } catch (e) {
+        await c.query('rollback');
+        throw e;
       }
-      return id;
     });
-    ok(res, { id: r, ok: true });
+    // لا نصل هنا إلا بعد INSERT مؤكد (rowCount + returning) و commit ناجح
+    ok(res, { id, ok: true });
   } catch (e) { fail(res, e); }
 });
 

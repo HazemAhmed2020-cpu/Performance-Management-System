@@ -10,7 +10,7 @@ import {
 } from '@/lib/demo-data';
 import { buildTaskMessage, buildWebhookPayload } from '@/lib/message-builder';
 import { useAuth } from '@/features/auth/AuthContext';
-import { apiJson, probeApi } from '@/features/auth/api';
+import { apiJson, probeApi, getToken, markApiLive } from '@/features/auth/api';
 
 // ---------- تحويل صفوف الـ API إلى أنواع الواجهة ----------
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -165,7 +165,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   // ---------- تحديث حالة عضو في مهمة (نفس قواعد tg_assignments_guard) ----------
   const updateAssignment: DemoCtx['updateAssignment'] = useCallback(
     async (assignmentId, patch) => {
-      if (isLive) {
+      if (isLive || getToken()) {
+      markApiLive(true); setIsLive(true);
         await apiJson('/assignment-update', {
           method: 'POST',
           body: JSON.stringify({
@@ -222,7 +223,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   // ---------- Send Task (نفس منطق send_task RPC) ----------
   const sendTask: DemoCtx['sendTask'] = useCallback(
     async (input) => {
-      if (isLive) {
+      if (isLive || getToken()) {
+      markApiLive(true); setIsLive(true);
         const r = await apiJson<{ task_id: string; assignments_created: string | number; groups_targeted: string | number }>(
           '/tasks',
           { method: 'POST', body: JSON.stringify(input) },
@@ -313,7 +315,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetDemo = useCallback(async () => {
-    if (isLive) { await refetchAll(); return; }
+    if (isLive || getToken()) {
+    markApiLive(true); setIsLive(true); await refetchAll(); return; }
     setTasks(seedTasks);
     setAssignments(seedAssignments);
     setHistory([]);
@@ -327,7 +330,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const addMember: DemoCtx['addMember'] = useCallback(async (input) => {
     const name = input.displayName.trim();
     if (!name) throw new Error('اسم العضو مطلوب');
-    if (isLive) {
+    if (isLive || getToken()) {
+    markApiLive(true); setIsLive(true);
       await apiJson('/members', { method: 'POST', body: JSON.stringify(input) });
       try { await refetchAll(); } catch { /* */ }
       return name;
@@ -349,7 +353,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const removeMember: DemoCtx['removeMember'] = useCallback(async (memberId) => {
     const m = members.find((x) => x.id === memberId);
     if (!m) throw new Error('العضو غير موجود');
-    if (isLive) {
+    if (isLive || getToken()) {
+    markApiLive(true); setIsLive(true);
       await apiJson('/member-update', { method: 'POST', body: JSON.stringify({ id: memberId, remove: true }) });
       setMembers((list) => list.filter((x) => x.id !== memberId));
       setAssignments((list) => list.filter((a) => a.memberId !== memberId));
@@ -368,7 +373,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const addGroup: DemoCtx['addGroup'] = useCallback(async (input) => {
     const name = input.name.trim();
     if (!name) throw new Error('اسم المجموعة مطلوب');
-    if (isLive) {
+    if (isLive || getToken()) {
+    markApiLive(true); setIsLive(true);
       await apiJson('/groups', { method: 'POST', body: JSON.stringify({ name, description: input.description }) });
       try { await refetchAll(); } catch { /* */ }
       return name;
@@ -396,7 +402,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, [groups]);
 
   const addAdjustment: DemoCtx['addAdjustment'] = useCallback(async (memberId, delta, reason) => {
-    if (isLive) {
+    if (isLive || getToken()) {
+    markApiLive(true); setIsLive(true);
       await apiJson('/adjustments', { method: 'POST', body: JSON.stringify({ memberId, delta, reason }) });
       setAdjustments((list) => [
         { id: `loc-${Date.now()}`, memberId, delta, reason: reason?.trim() || undefined, by: actor, at: new Date() },
@@ -411,7 +418,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, [actor]);
 
   const updateGroupTarget: DemoCtx['updateGroupTarget'] = useCallback(async (groupId, waTargetId) => {
-    if (isLive) {
+    if (isLive || getToken()) {
+    markApiLive(true); setIsLive(true);
       await apiJson('/group-update', { method: 'POST', body: JSON.stringify({ id: groupId, waTargetId }) });
     }
     setGroups((list) =>
