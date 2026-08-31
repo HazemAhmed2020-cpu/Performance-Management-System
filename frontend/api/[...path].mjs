@@ -294,11 +294,28 @@ app.post('/api/tasks', auth, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-app.post('/api/task-cancel', auth, async (req, res) => {
+app.post('/api/task-delete', auth, async (req, res) => {
   try {
     const tid = (req.body || {}).id;
-    const { rows } = await asUser(req, (c) => c.query('select public.cancel_task($1) as cancelled', [tid]));
-    ok(res, { cancelled: rows[0].cancelled });
+    if (!tid) return res.status(400).json({ error: 'id مطلوب' });
+    // حذف نهائي كامل: الأحداث ← التاريخ ← السجلات ← الربط ← المهمة (صفر أثر)
+    const c = await pool.connect();
+    try {
+      await c.query('begin');
+      const ev = await c.query('delete from public.member_score_events where task_id=$1', [tid]);
+      const ah = await c.query('delete from public.assignment_history where assignment_id in (select id from public.task_assignments where task_id=$1)', [tid]);
+      const ta = await c.query('delete from public.task_assignments where task_id=$1', [tid]);
+      const tg = await c.query('delete from public.task_groups where task_id=$1', [tid]);
+      const t = await c.query('delete from public.tasks where id=$1 returning title', [tid]);
+      if (!t.rowCount) { await c.query('rollback'); return res.status(404).json({ error: 'المهمة غير موجودة' }); }
+      await c.query('commit');
+      ok(res, { ok: true, title: t.rows[0].title, removed: { events: ev.rowCount, history: ah.rowCount, assignments: ta.rowCount, groups: tg.rowCount } });
+    } catch (e) {
+      await c.query('rollback');
+      throw e;
+    } finally {
+      c.release();
+    }
   } catch (e) { fail(res, e); }
 });
 

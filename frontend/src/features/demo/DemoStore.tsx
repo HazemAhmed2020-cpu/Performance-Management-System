@@ -64,7 +64,8 @@ interface DemoCtx {
     patch: { status: AssignmentStatus; completionDate?: Date | null; notes?: string },
   ) => Promise<{ pointsEarned: number; onTime: boolean }>;
   sendTask: (input: SendTaskInput) => Promise<{ task: Task; created: number; groupsCount: number }>;
-  cancelTask: (taskId: string) => Promise<number>;
+  /** حذف نهائي: المهمة وكل سجلاتها — لا وجود لحالة ملغاة */
+  deleteTask: (taskId: string) => Promise<string>;
   closeTask: (taskId: string) => Promise<void>;
   resetDemo: () => Promise<void>;
   addMember: (input: { displayName: string; groupIds: string[]; status?: 'active' | 'inactive'; joinDate?: string }) => Promise<string>;
@@ -295,26 +296,22 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   );
 
   // ---------- cancel / close (نفس قواعد RPCs) ----------
-  const cancelTask: DemoCtx['cancelTask'] = useCallback(
+  const deleteTask: DemoCtx['deleteTask'] = useCallback(
     async (taskId) => {
-      if (isLive) await apiJson('/task-cancel', { method: 'POST', body: JSON.stringify({ id: taskId }) });
       const task = tasks.find((t) => t.id === taskId);
-      if (!task || task.status !== 'active') throw new Error('المهمة غير موجودة أو غير نشطة');
-      let cancelled = 0;
-      setAssignments((list) =>
-        list.map((a) => {
-          if (a.taskId !== taskId || a.status !== 'pending') return a;
-          cancelled++;
-          const next = { ...a, status: 'cancelled' as const, pointsEarned: 0, finalizedAt: null, updatedBy: actor };
-          return next;
-        }),
-      );
-      setTasks((list) =>
-        list.map((t) => (t.id === taskId ? { ...t, status: 'cancelled' as const } : t)),
-      );
-      return cancelled;
+      const title = task?.title ?? '';
+      if (isLive || getToken()) {
+        markApiLive(true); setIsLive(true);
+        await apiJson('/task-delete', { method: 'POST', body: JSON.stringify({ id: taskId }) });
+      }
+      // إزالة كاملة من كل السجلات (محلي)
+      setTasks((list) => list.filter((x) => x.id !== taskId));
+      setAssignments((list) => list.filter((a) => a.taskId !== taskId));
+      setHistory((h) => h.filter((x) => x.taskId !== taskId));
+      setScoreEvents((list) => list.filter((e) => e.taskId !== taskId));
+      return title;
     },
-    [tasks, actor],
+    [isLive, tasks],
   );
 
   const closeTask: DemoCtx['closeTask'] = useCallback(async (taskId) => {
@@ -663,11 +660,11 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       topContributors: (limit, from, to) => topContributorsOf(members, tasks, assignments, limit, from, to),
       groupStatsList: (from, to) => groupStatsOf(groups, members, tasks, assignments, from, to),
       weekWindow,
-      updateAssignment, sendTask, cancelTask, closeTask, resetDemo, addMember, removeMember, addGroup, addAdjustment, adjustments,
+      updateAssignment, sendTask, deleteTask, closeTask, resetDemo, addMember, removeMember, addGroup, addAdjustment, adjustments,
       updateGroupTarget, notificationConfig, saveNotificationConfig, outbox,
       dispatchTaskNotifications, resendNotification,
     }),
-    [isLive, scoreEvents, addScoreEvent, groups, members, tasks, assignments, history, updateAssignment, sendTask, cancelTask, closeTask, refetchAll,
+    [isLive, scoreEvents, addScoreEvent, groups, members, tasks, assignments, history, updateAssignment, sendTask, deleteTask, closeTask, refetchAll,
       resetDemo, addMember, removeMember, addGroup, addAdjustment, adjustments, updateGroupTarget, notificationConfig,
       saveNotificationConfig, outbox, dispatchTaskNotifications, resendNotification],
   );

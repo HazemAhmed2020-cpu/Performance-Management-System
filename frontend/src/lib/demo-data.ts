@@ -45,7 +45,6 @@ export const seedTasks: Task[] = [
   { id: 't3', title: 'تصوير فعالية السبت', description: 'تغطية كاملة + صور منفصلة', deadline: at(5, 20), points: 3, status: 'active', sentAt: at(-1), groupIds: ['g-photo'] },
   { id: 't4', title: 'خطة محتوى الشهر', description: 'تقويم نشر متكامل', deadline: null, points: 1, status: 'active', sentAt: at(-2), groupIds: ['g-social', 'g-core'] },
   { id: 't5', title: 'تصميم إطار موحد للمنشورات', deadline: at(-3, 23), points: 1, status: 'active', sentAt: at(-8), groupIds: ['g-design'] },
-  { id: 't6', title: 'شعار النسخة السابقة (ملغاة)', deadline: null, points: 2, status: 'cancelled', sentAt: at(-15), groupIds: ['g-design'] },
 ];
 
 const A = (
@@ -81,8 +80,6 @@ export const seedAssignments: TaskAssignment[] = [
   A('a12', 't5', 'm-ahmed', 'completed', 1, -4, ['g-design'], 'أنجز قبل الموعد'),
   A('a13', 't5', 'm-mariam', 'completed', 1, -2, ['g-design'], 'تأخر في التسليم'),
   A('a14', 't5', 'm-omar', 'not_completed', 1, -1, ['g-design'], 'لم يكن متاحاً'),
-  A('a15', 't6', 'm-ahmed', 'completed', 2, -13, ['g-design']),
-  A('a16', 't6', 'm-mariam', 'cancelled', 2, null, ['g-design']),
 ];
 
 // ---------- منطق الأعمال (Pure) ----------

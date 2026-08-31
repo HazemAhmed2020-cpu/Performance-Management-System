@@ -11,11 +11,11 @@ import type { Task } from '@/lib/types';
 import { fmtDateTime, fmtDeadline } from '@/lib/utils';
 
 export default function TasksPage() {
-  const { groups, tasks, assignments, sendTask, cancelTask, closeTask, dispatchTaskNotifications } = useDemo();
+  const { groups, tasks, assignments, sendTask, deleteTask, closeTask, dispatchTaskNotifications } = useDemo();
   const { push } = useToast();
   const [filter, setFilter] = useState('all');
   const [sendOpen, setSendOpen] = useState(false);
-  const [confirm, setConfirm] = useState<{ type: 'cancel' | 'close'; task: Task } | null>(null);
+  const [confirm, setConfirm] = useState<{ type: 'delete' | 'close'; task: Task } | null>(null);
 
   const rows = useMemo(
     () =>
@@ -91,8 +91,8 @@ export default function TasksPage() {
             <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => setConfirm({ type: 'close', task: t })}>
               إغلاق
             </Button>
-            <Button variant="ghost" className="!px-2 !py-1 text-xs !text-rose-600 hover:!bg-rose-50" onClick={() => setConfirm({ type: 'cancel', task: t })}>
-              إلغاء
+            <Button variant="ghost" className="!px-2 !py-1 text-xs !text-rose-600 hover:!bg-rose-50" onClick={() => setConfirm({ type: 'delete', task: t })}>
+              🗑 حذف
             </Button>
           </div>
         ) : (
@@ -105,9 +105,9 @@ export default function TasksPage() {
     if (!confirm) return;
     const target = confirm;
     try {
-      if (target.type === 'cancel') {
-        const n = await cancelTask(target.task.id);
-        push(`أُلغيت المهمة "${target.task.title}" — ${n} سجلاً معلقاً استُبعدت من الإحصائيات`, 'info');
+      if (target.type === 'delete') {
+        const title = await deleteTask(target.task.id);
+        push(`🗑 حُذفت المهمة "${title}" نهائيًا بكل سجلاتها`, 'info');
       } else {
         await closeTask(target.task.id);
         push(`أُغلقت المهمة "${target.task.title}" — سجلاتها مقفلة الآن`, 'success');
@@ -130,7 +130,6 @@ export default function TasksPage() {
           { v: 'all', l: 'الكل' },
           { v: 'active', l: 'نشطة' },
           { v: 'completed', l: 'مكتملة' },
-          { v: 'cancelled', l: 'ملغاة' },
         ].map((f) => (
           <button
             key={f.v}
@@ -174,12 +173,12 @@ export default function TasksPage() {
         open={!!confirm}
         onClose={() => setConfirm(null)}
         onConfirm={onConfirm}
-        title={confirm?.type === 'cancel' ? 'إلغاء المهمة' : 'إغلاق المهمة'}
-        confirmLabel={confirm?.type === 'cancel' ? 'نعم، إلغاء' : 'نعم، إغلاق'}
-        danger={confirm?.type === 'cancel'}
+        title={confirm?.type === 'delete' ? 'حذف المهمة نهائيًا' : 'إغلاق المهمة'}
+        confirmLabel={confirm?.type === 'delete' ? 'نعم، حذف نهائي' : 'نعم، إغلاق'}
+        danger={confirm?.type === 'delete'}
         message={
-          confirm?.type === 'cancel'
-            ? `سيتم إلغاء "${confirm.task.title}" — كل السجلات المعلقة ستُستبعد من الإحصائيات، والسجلات المحسومة تحتفظ بنقاطها. لا يمكن التراجع.`
+          confirm?.type === 'delete'
+            ? `سيتم حذف "${confirm.task.title}" نهائيًا مع كل سجلاتها (تقييمات الأعضاء، البونص والخصم المرتبط بها، التاريخ) — بلا أي أثر في السجلات. لا يمكن التراجع.`
             : `سيتم إغلاق "${confirm?.task.title ?? ''}" — لن يمكن تقييم أي عضو فيها بعد الآن. أكمل تقييم المعلقين أولاً.`
         }
       />
