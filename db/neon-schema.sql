@@ -355,15 +355,26 @@ insert into public.settings (key, value) values
   ('week_start_day','"sat"'::jsonb), ('default_points_presets','[1,3,5]'::jsonb)
 on conflict (key) do nothing;
 
+-- المجموعات الثمانية للـ Media Committee | 2026–27
+-- wa_target_id يُملأ من بوابة واتساب (اكتشاف تلقائي بالاسم أو POST /bind)
 insert into public.groups (name, description) values
-  ('Graphic Design','فريق التصميم الجرافيكي'),
-  ('Video Editing','فريق المونتاج والموشن'),
-  ('Social Media Management and Content creation','إدارة منصات التواصل وصناعة المحتوى'),
-  ('Media Coverage and Photography','التغطية الإعلامية والتصوير'),
-  ('Media Core Team','القيادة والتنسيق الإعلامي')
+  ('Media Team — General','القناة العامة لفريق الميديا — إعلانات وتنسيق عام'),
+  ('Design Team','فريق التصميم الجرافيكي والهوية البصرية'),
+  ('Photography','فريق التصوير والتغطية الفوتوغرافية'),
+  ('Media Management','إدارة منصات التواصل والنشر والتقويم'),
+  ('Video & Motion','فريق المونتاج والموشن جرافيك'),
+  ('On-Camera Team','فريق الظهور أمام الكاميرا والتقديم'),
+  ('Creative & Ideas','فريق الأفكار الإبداعية وتطوير المحتوى'),
+  ('Content Team','فريق صناعة المحتوى والكتابة')
 on conflict do nothing;
 
--- حساب الأدمن (البريد وكلمة المرور: AAIOH2040%%fF% — غيّرها من الـ API لاحقًا)
-insert into public.app_users (email, full_name, role, password_hash)
-values ('hazemsaifallden2040@gmail.com','Hazem (Admin)','admin', crypt('AAIOH2040%%fF%', gen_salt('bf')))
-on conflict (email) do nothing;
+-- 🔒 حساب الأدمن — **لا تُكتب كلمة السر في ملف داخل Git**
+-- كانت مكتوبة هنا plaintext واتسحبت. أنشئ الحساب من الـ API أو نفّذ يدويًا
+-- من SQL Editor بكلمة سر تولّدها وقتها (راجل الإرشادات في db/README.md):
+--
+--   insert into public.app_users (email, full_name, role, password_hash)
+--   values ('admin@example.com','اسم الأدمن','admin', crypt('<كلمة سر قوية جديدة>', gen_salt('bf')))
+--   on conflict (email) do nothing;
+--
+-- ⚠️ كلمة السر القديمة اعتُبرت مكشوفة — غيّرها فورًا، وامسحها من git history
+--    لو الريبو اتشارك مع حد (git filter-repo أو BFG).

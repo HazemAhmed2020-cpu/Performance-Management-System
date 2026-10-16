@@ -1,5 +1,5 @@
 # 🏗️ M1 — System Architecture & Database Design (ERD)
-## Community Task & Performance Management System — Media Community (MVP)
+## Community Task & Performance Management System — Media Committee | 2026–27 (MVP)
 
 | | |
 |---|---|
@@ -407,9 +407,9 @@
   "groups": [
     {
       "id": "a1b2…",
-      "name": "Graphic Design",
-      "channel_type": "whatsapp",
-      "channel_config": { "target": "<wa-group-jid>" }
+      "name": "Design Team",
+      "wa_target_id": "<wa-group-jid>",
+      "channel_type": "whatsapp"
     }
   ]
 }

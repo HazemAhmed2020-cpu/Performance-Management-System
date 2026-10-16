@@ -13,7 +13,8 @@
 | `migrations/0003_rls.sql` | كل سياسات RLS + سحب صلاحيات الكتابة من سجلات التدقيق (Defense in Depth) |
 | `migrations/0004_functions.sql` | الـ RPCs: `send_task` / `cancel_task` / `close_task` / `add_task_member` |
 | `migrations/0005_views.sql` | `v_active_memberships` / `v_overdue_assignments` / `member_stats` / `group_stats` / `top_contributors_simple` |
-| `seed.sql` | الإعدادات الافتراضية + الـ 5 Groups (مع Placeholder لمعرفات جروبات الواتساب) |
+| `seed.sql` | الإعدادات الافتراضية + الـ 8 Groups للـ Media Committee \| 2026–27 |
+| `migrations/0006_media_committee_2026_27_groups.sql` | الانتقال من Media Community: أرشفة الـ 5 القديمة + تصفير كل `wa_target_id` قديم + إدراج الـ 8 الجديدة |
 | `local_tests/` | بيئة اختبار محلية تحاكي Supabase + 50 سيناريو اختبار |
 
 ---
@@ -22,7 +23,7 @@
 
 1. أنشئ مشروع Supabase جديداً.
 2. من **SQL Editor** نفّذ الملفات **بالترتيب**:
-   `0001` → `0002` → `0003` → `0004` → `0005` → `seed.sql`
+   `0001` → `0002` → `0003` → `0004` → `0005` → `0006` → `seed.sql`
    *(أو عبر CLI: `supabase db push` بعد وضعها في `supabase/migrations`)*.
 3. **إنشاء أول Admin:**
    - من **Authentication → Users → Add user**: أنشئ المستخدم الأول (Email + Password).
@@ -56,6 +57,24 @@ sudo -u postgres psql -v ON_ERROR_STOP=1 -d ctpm_test \
 sudo -u postgres psql -v ON_ERROR_STOP=1 -d ctpm_test -f local_tests/20_tests.sql
 ```
 
-## 📲 ربط WhatsApp لاحقاً (M5)
+## 📲 ربط WhatsApp (M5)
 
-كل Group تحمل `channel_config` به placeholder `REPLACE_WITH_WA_GROUP_JID` — يُستبدل بمعرف الجروب الفعلي عند تجهيز **Evolution API** (القرار Q-1). لا يتطلب أي تغيير في القاعدة.
+العمود اللي بيوجّه رسالة الـ Task فعليًا هو **`groups.wa_target_id`** (JID الجروب)،
+ويُملأ من بوابة واتساب في `wa-tools/` — بثلاث طرق:
+
+1. **الاكتشاف التلقائي بالاسم** — اربط الرقم بمسح QR، والبوابة تطابق أسماء الجروبات
+   في واتساب مع أسماء المجموعات **مطابقة تامة** وتستخرج الـ JIDs بنفسها
+2. **الربط اليدوي** `POST /bind` — عند تعارض الأسماء (جروبين بنفس الاسم)
+3. **`PATCH /api/groups/:id`** من صفحة Groups في الموقع (للأدمن)
+
+> 🛡️ **منع التسريب للموسم القديم:** الـ JIDs الخمسة الخاصة بـ Media Community
+> موجودة في قائمة حظر صريحة (`LEGACY_BLOCKED_JIDS` في `wa-tools/server.js`)،
+> وأي رسالة هدفها واحد منها تُرفض بـ 403. ومفيش تخمين بالاسم إطلاقًا —
+> التفاصيل والاختبارات في `docs/03-community-migration-plan.md`.
+
+> ⚠️ **Schema Drift معلوم:** `db/neon-schema.sql` هو snapshot للقاعدة الحية على Neon،
+> وهو **متقدم** على `db/migrations/`. الفروق الحالية: `groups.wa_target_id` (أُضيف في
+> migration 0006)، `app_users.password_hash`، جدول `bonus_adjustments`، وجدول
+> `member_score_events` — الثلاثة الأخيرة **لسه مش في الـ migrations**، بينما
+> `notification_logs` موجود في الـ migrations ومش في Neon. مشروع جديد يُبنى من
+> `db/migrations/` وحدها هيطلع ناقص والـ API هيكسر. راجع §7 في `docs/03`.

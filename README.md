@@ -1,6 +1,6 @@
 # Community Task & Performance Management System
 
-نظام ويب داخلي للمشرفين لإدارة الـ Community (Media Community أولاً): Groups/Members/Tasks ديناميكية + متابعة تنفيذ كل عضو + نقاط وإحصائيات تلقائية + إشعارات n8n/WhatsApp.
+نظام ويب داخلي للمشرفين لإدارة الـ Community (حاليًا: **Media Committee | 2026–27**): Groups/Members/Tasks ديناميكية + متابعة تنفيذ كل عضو + نقاط وإحصائيات تلقائية + إشعارات n8n/WhatsApp.
 
 ## حالة المشروع
 
@@ -28,6 +28,7 @@
 community-task-system/
 ├── docs/     وثائق التحليل والمعمارية
 ├── db/       Migrations + RLS + RPCs + Views + Seed + اختبارات محلية
+├── wa-tools/ بوابة WhatsApp (Baileys) — ربط الجروبات + استخراج JIDs + درع الإرسال
 └── frontend/ تطبيق React + TS — التشغيل: bash start.sh
 ```
 
