@@ -516,6 +516,9 @@ app.get('/state', (req, res) => {
     count: admin ? groups.length : 0,
     resolved: resolvedCount(),
     total: GROUPS.length,
+    // 🔒 قائمة جروبات الكوميونيتي القديم — بتتعرض للأدمن فقط عشان الـ API
+    //    يستبعدها وهو بيربط الـ JIDs بالمجموعات (منع التسريب من طرف الداتابيز كمان)
+    blocked: admin ? LEGACY_BLOCKED_JIDS : [],
     groups: admin ? groups : [],
     required: admin
       ? required

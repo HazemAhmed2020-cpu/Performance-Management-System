@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card } from '@/components/ui/primitives';
 import { useDemo } from '@/features/demo/DemoStore';
+import { useAuth } from '@/features/auth/AuthContext';
+import { useToast } from '@/app/toast';
+import type { SyncJidsReport } from '@/lib/types';
 
 /**
  * كارت ربط رقم الإرسال — يتصل ببوابة الواتساب (VITE_GATEWAY_URL أو /gateway محليًا)
@@ -42,11 +45,39 @@ const PHASE_META: Record<Phase, { tone: 'rose' | 'amber' | 'green' | 'slate' | '
 };
 
 export default function WhatsAppLinkCard() {
-  const { groups } = useDemo();
+  const { groups, syncGroupTargets } = useDemo();
+  const { user } = useAuth();
+  const { push } = useToast();
+  const isAdmin = user?.role === 'admin';
   const [phase, setPhase] = useState<Phase>('checking');
   const [data, setData] = useState<GwData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [report, setReport] = useState<SyncJidsReport | null>(null);
+
+  /**
+   * 🔗 الربط الأوتوماتيك: يسحب الـ JIDs اللي البوابة حلّتها من واتساب
+   * ويكتبها في مجموعات المنصة — من غير نسخ يدوي.
+   */
+  async function onSync() {
+    setSyncing(true);
+    try {
+      const r = await syncGroupTargets();
+      setReport(r);
+      const n = r.bound?.length ?? 0;
+      if (n > 0) push(`✅ اتربط ${n} مجموعة بالـ JIDs الجديدة من واتساب`, 'success');
+      else if ((r.alreadyOk?.length ?? 0) > 0) push('كل المجموعات مربوطة صح بالفعل', 'success');
+      else push('مفيش مجموعة اتربطت — راجع التقرير تحت (تعارض أسماء أو الجروب مش موجود)', 'error');
+      poll();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'فشلت المزامنة';
+      setReport(null);
+      push(msg, 'error');
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   const poll = useCallback(async () => {
     setBusy(true);
@@ -98,6 +129,11 @@ export default function WhatsAppLinkCard() {
           <Button variant="secondary" className="!px-3 !py-1 text-xs" disabled={busy} onClick={poll}>
             {busy ? '…' : '↻ تحديث'}
           </Button>
+          {isAdmin && (
+            <Button variant="primary" className="!px-3 !py-1 text-xs" disabled={syncing} onClick={onSync}>
+              {syncing ? 'جارٍ الربط…' : '🔗 اربط الجروبات تلقائيًا'}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -182,6 +218,59 @@ export default function WhatsAppLinkCard() {
           <p className="mt-1 text-xs text-slate-500">
             {data?.status || 'في انتظار QR جديد…'} — الإشعارات ستُسجل كفاشلة حتى إعادة الربط.
           </p>
+        </div>
+      )}
+
+      {/* تقرير آخر مزامنة */}
+      {report && (
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-bold text-slate-700">📋 تقرير آخر مزامنة</p>
+            <span dir="ltr" className="font-mono text-[11px] text-slate-500">
+              {report.bound?.length ?? 0}/{report.totalGroups ?? groups.length} مربوط
+            </span>
+          </div>
+
+          {!!report.bound?.length && (
+            <ul className="space-y-1">
+              {report.bound.map((b) => (
+                <li key={b.id} className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-2 py-1 text-xs">
+                  <span className="font-medium text-emerald-900">✅ {b.name}</span>
+                  <span dir="ltr" className="font-mono text-[10px] text-emerald-700">{b.jid}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!!report.ambiguous?.length && (
+            <ul className="space-y-1">
+              {report.ambiguous.map((a) => (
+                <li key={a.name} className="rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-900">
+                  ⚠️ <b>{a.name}</b> — فيه {a.candidates.length} جروبات واتساب بنفس الاسم، فماتربطتش تلقائيًا.
+                  اربطها يدويًا: <code dir="ltr" className="font-mono text-[10px]">POST /bind</code>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!!report.noMatch?.length && (
+            <p className="rounded-lg bg-slate-50 px-2 py-1 text-xs text-slate-600">
+              🔍 مالهاش جروب مطابق في واتساب: {report.noMatch.join('، ')} —
+              تأكد إن اسم الجروب في واتساب مطابق تمامًا لاسم المجموعة.
+            </p>
+          )}
+
+          {!!report.clearedBlocked?.length && (
+            <p className="rounded-lg bg-rose-50 px-2 py-1 text-xs text-rose-800">
+              🛡️ اتصفّرت أهداف قديمة (جروبات الكوميونيتي السابق): {report.clearedBlocked.map((c) => c.name).join('، ')}
+            </p>
+          )}
+
+          {!report.gatewayReady && (
+            <p className="rounded-lg bg-rose-50 px-2 py-1 text-xs text-rose-800">
+              ⚠️ رقم الإرسال مش متصل بالبوابة حاليًا — امسح الـ QR الأول ثم أعد المزامنة.
+            </p>
+          )}
         </div>
       )}
 

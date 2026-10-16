@@ -1,177 +1,186 @@
 -- ============================================================
--- CTPM — 0006 Media Committee | 2026–27 — استبدال المجموعات + إعادة التوجيه
+-- CTPM — 0006 Media Committee | 2026–27
+--          حذف المجموعات القديمة + إنشاء المجموعات الثمانية الجديدة
 -- ------------------------------------------------------------
--- الهدف مش تغيير الأسماء فقط: الهدف إن أي Task يُرسل من المنصة يوصل
--- للجروب الجديد فعليًا، ولا يرجع أبدًا للجروب القديم اللي اتغيّر اسمه.
+-- ⚠️⚠️ هذا الملف **يحذف بيانات**. اقرأ §2 قبل التنفيذ.
 --
--- ⚠️ قبل التنفيذ: استبدل كل REPLACE_WITH_WA_GROUP_JID بالـ JID الفعلي
---    (الصيغة: 120363xxxxxxxxxxx@g.us) — تُستخرج من بوابة واتساب:
---    GET {GATEWAY_URL}/state  →  الحقل required / groups
---
--- 📌 ملاحظة معمارية مهمة (Schema Drift):
---    الـ API والواجهة بيقرأوا ويكتبوا العمود `groups.wa_target_id`
---    (api/[...path].cjs سطر 139/170 — frontend/api/[...path].mjs سطر 142/177)،
---    والعمود ده موجود في db/neon-schema.sql بس **مش موجود** في
---    db/migrations/0001_schema.sql. القسم (0) أدناه بيقفل الفجوة دي.
+-- 📌 الـ JIDs (wa_target_id) **مش محتاج تملأها هنا يدويًا**:
+--    امسح الـ QR من Settings في الموقع ← البوابة تكتشف جروبات واتساب
+--    وتحلّ الـ JIDs بالاسم ← اضغط «🔗 اربط الجروبات تلقائيًا»
+--    فتُكتب في groups.wa_target_id مباشرة. (POST /api/groups-sync-jids)
 -- ============================================================
 
+-- ============================================================
+-- §1) الإعدادات + توحيد الـ Schema
+-- ============================================================
 begin;
 
--- ---------- 0) توحيد الـ Schema: إضافة wa_target_id لو ناقص ----------
-alter table public.groups add column if not exists wa_target_id text;
+-- الـ API والواجهة بيستخدموا العمود ده، وهو موجود في neon-schema.sql بس
+-- مش في migrations/0001 → بنقفل الفجوة (وإلا أي مشروع جديد من الـ migrations هيكسر).
+alter table public.groups      add column if not exists wa_target_id text;
+alter table public.app_users   add column if not exists password_hash text;
 
--- ---------- 1) اسم الكوميونيتي الجديد في الإعدادات ----------
 insert into public.settings (key, value) values
   ('community_name',   '"Media Committee | 2026–27"'::jsonb),
   ('community_season', '"2026-27"'::jsonb)
 on conflict (key) do update
   set value = excluded.value, updated_at = now();
 
--- ---------- 2) 🚫 تصفير أهداف جروبات الكوميونيتي القديم ----------
--- دي أهم خطوة لمنع التسريب: أي مجموعة (قديمة أو معاد تسميتها) مرتبطة
--- بـ JID من الموسم القديم يتشطّب الـ target بتاعها، فالإرسال عليها يفشل
--- بوضوح بدل ما يوصل للجروب القديم.
-update public.groups
-   set wa_target_id = null,
-       channel_config = channel_config - 'target',
-       updated_at = now()
- where wa_target_id in (
-   '120363408540676681@g.us',  -- Graphic Design (قديم)
-   '120363426494659715@g.us',  -- Video Editing (قديم)
-   '120363424659242813@g.us',  -- Media Coverage and Photography (قديم)
-   '120363424311439802@g.us',  -- Media Core Team (قديم)
-   '120363405744712790@g.us'   -- Social Media Management and Content creation (قديم)
- )
-    or channel_config ->> 'target' in (
-   '120363408540676681@g.us',
-   '120363426494659715@g.us',
-   '120363424659242813@g.us',
-   '120363424311439802@g.us',
-   '120363405744712790@g.us'
- );
+commit;
 
--- ---------- 3) أرشفة المجموعات القديمة ----------
--- الأعضاء والمهام والنقاط القديمة تفضل مرتبطة بيها — مفيش حذف بيانات.
--- (مؤشر groups_active_name_uidx بيمنع تكرار أسماء المجموعات النشطة،
---  فالأرشفة لازم تتم قبل الإدراج وداخل نفس المعاملة.)
-update public.groups
-   set status      = 'archived',
-       archived_at = now(),
-       updated_at  = now()
+
+-- ============================================================
+-- §2) 🗑️ الحذف الفعلي للمجموعات القديمة وكل ما يتعلق بها
+-- ------------------------------------------------------------
+-- ⚠️ تحذير: الـ FKs في الـ schema الحية `references public.groups(id)` من غير
+--    `on delete cascade`، وفي migrations/0001 `on delete restrict`.
+--    يعني **حذف مجموعة ليها أعضاء أو مهام هيفشل** إلا لو مسحت البيانات
+--    المرتبطة الأول — وده بالظبط اللي البلوك ده بيعمله.
+--
+-- 🔴 اللي بيتمسح: عضويات الأعضاء في المجموعات القديمة · المهام المخصصة لها
+--    وكل سجلاتها ونقاطها · البونص/الخصم المرتبط بها · أحداث النقاط المرتبطة بها.
+--    الأعضاء نفسهم (public.members) **ما بيتمسحوش** — بيفضلوا من غير مجموعات.
+--
+-- 👈 لو مش عايز تخسر سجل الأداء: استخدم §5 (الأرشفة) بدل البلوك ده.
+-- ============================================================
+begin;
+
+-- المجموعات المستهدفة بالحذف: كل النشطة اللي **مش** من الثمانية الجديدة
+create temp table if not exists _old_groups on commit drop as
+select id, name from public.groups
  where status = 'active'
-   and lower(name) in (
-     'graphic design',
-     'video editing',
-     'social media management',
-     'social media management and content creation',
-     'media coverage and photography',
-     'media core',
-     'media core team'
+   and lower(name) not in (
+     'media team — general', 'design team', 'photography', 'media management',
+     'video & motion', 'on-camera team', 'creative & ideas', 'content team'
    );
 
--- ملاحظة: 'photography' القديمة مقصودًا **مش** في القائمة أعلاه — لأن الاسم
--- متطابق مع المجموعة الجديدة، فالاستعلام في القسم (4) هيحدّثها بدل ما يكرّرها.
-
--- ---------- 4) المجموعات الثمانية الجديدة + الـ JIDs ----------
--- كل مجموعة: wa_target_id هو اللي بيوجّه رسالة الـ Task فعليًا.
-insert into public.groups (name, description, channel_type, channel_config, wa_target_id, status) values
-  ('Media Team — General', 'القناة العامة لفريق الميديا — إعلانات وتنسيق عام',
-     'whatsapp', '{}'::jsonb, 'REPLACE_WITH_WA_GROUP_JID', 'active'),
-  ('Design Team',          'فريق التصميم الجرافيكي والهوية البصرية',
-     'whatsapp', '{}'::jsonb, 'REPLACE_WITH_WA_GROUP_JID', 'active'),
-  ('Photography',          'فريق التصوير والتغطية الفوتوغرافية',
-     'whatsapp', '{}'::jsonb, 'REPLACE_WITH_WA_GROUP_JID', 'active'),
-  ('Media Management',     'إدارة منصات التواصل والنشر والتقويم',
-     'whatsapp', '{}'::jsonb, 'REPLACE_WITH_WA_GROUP_JID', 'active'),
-  ('Video & Motion',       'فريق المونتاج والموشن جرافيك',
-     'whatsapp', '{}'::jsonb, 'REPLACE_WITH_WA_GROUP_JID', 'active'),
-  ('On-Camera Team',       'فريق الظهور أمام الكاميرا والتقديم',
-     'whatsapp', '{}'::jsonb, 'REPLACE_WITH_WA_GROUP_JID', 'active'),
-  ('Creative & Ideas',     'فريق الأفكار الإبداعية وتطوير المحتوى',
-     'whatsapp', '{}'::jsonb, 'REPLACE_WITH_WA_GROUP_JID', 'active'),
-  ('Content Team',         'فريق صناعة المحتوى والكتابة',
-     'whatsapp', '{}'::jsonb, 'REPLACE_WITH_WA_GROUP_JID', 'active')
+-- المؤرشفة كمان (لو اتنفّذت نسخة أقدم من الملف ده)
+insert into _old_groups (id, name)
+select id, name from public.groups
+ where status = 'archived'
+   and lower(name) in (
+     'graphic design', 'video editing', 'social media management',
+     'social media management and content creation',
+     'media coverage and photography', 'media core', 'media core team'
+   )
 on conflict do nothing;
 
--- لو مجموعة بالاسم موجودة أصلاً (مثلاً «Photography» من الموسم القديم):
--- حدّث وصفها وهدفها بدل ما تُنشأ نسخة مكررة.
-update public.groups as g
-   set description  = v.description,
-       wa_target_id = v.wa_target_id,
-       status       = 'active',
-       archived_at  = null,
-       updated_at   = now()
-  from (values
-    ('Media Team — General', 'القناة العامة لفريق الميديا — إعلانات وتنسيق عام', 'REPLACE_WITH_WA_GROUP_JID'),
-    ('Design Team',          'فريق التصميم الجرافيكي والهوية البصرية',            'REPLACE_WITH_WA_GROUP_JID'),
-    ('Photography',          'فريق التصوير والتغطية الفوتوغرافية',               'REPLACE_WITH_WA_GROUP_JID'),
-    ('Media Management',     'إدارة منصات التواصل والنشر والتقويم',               'REPLACE_WITH_WA_GROUP_JID'),
-    ('Video & Motion',       'فريق المونتاج والموشن جرافيك',                      'REPLACE_WITH_WA_GROUP_JID'),
-    ('On-Camera Team',       'فريق الظهور أمام الكاميرا والتقديم',                'REPLACE_WITH_WA_GROUP_JID'),
-    ('Creative & Ideas',     'فريق الأفكار الإبداعية وتطوير المحتوى',             'REPLACE_WITH_WA_GROUP_JID'),
-    ('Content Team',         'فريق صناعة المحتوى والكتابة',                       'REPLACE_WITH_WA_GROUP_JID')
-  ) as v(name, description, wa_target_id)
- where lower(g.name) = lower(v.name)
-   and v.wa_target_id not like 'REPLACE_WITH%'   -- لا تُنفَّذ إلا بعد ملء الـ JIDs الحقيقية
-   and (g.wa_target_id is distinct from v.wa_target_id
-        or g.description is distinct from v.description
-        or g.status <> 'active');
+-- المهام المخصصة لأي مجموعة قديمة
+create temp table if not exists _old_tasks on commit drop as
+select distinct tg.task_id as id
+  from public.task_groups tg
+  join _old_groups og on og.id = tg.group_id;
+
+-- 1) عضويات الأعضاء
+delete from public.member_groups where group_id in (select id from _old_groups);
+
+-- 2) أحداث النقاط + البونص/الخصم المرتبطة بمجموعة قديمة
+--    (الجداول دي مش في migrations/0001 — موجودة في القاعدة الحية بس،
+--     فبنفّذ الحذف شرطياً عشان الملف يشتغل على الاتنين)
+do $$
+begin
+  if to_regclass('public.member_score_events') is not null then
+    execute 'delete from public.member_score_events where group_id in (select id from _old_groups)';
+  end if;
+  if to_regclass('public.bonus_adjustments') is not null then
+    execute 'delete from public.bonus_adjustments where group_id in (select id from _old_groups)';
+  end if;
+end $$;
+
+-- 3) سجلات المهام القديمة + تاريخها
+delete from public.assignment_history
+ where assignment_id in (select id from public.task_assignments where task_id in (select id from _old_tasks));
+delete from public.task_assignments
+ where task_id in (select id from _old_tasks)
+    or assigned_group_ids && (select array_agg(id) from _old_groups);
+
+-- 4) ربط المهام بالمجموعات، ثم المهام نفسها
+delete from public.task_groups
+ where group_id in (select id from _old_groups)
+    or task_id in (select id from _old_tasks);
+delete from public.tasks where id in (select id from _old_tasks);
+
+-- 5) أي مهمة فضلت مربوطة بمجموعة قديمة في assigned_group_ids
+delete from public.task_groups where group_id in (select id from _old_groups);
+
+-- 6) المجموعات القديمة نفسها
+delete from public.groups where id in (select id from _old_groups);
 
 commit;
 
--- ============================================================
--- ✅ تحقق بعد التنفيذ — لازم كل الصفوف ترجع 8 والـ NULLs ترجع 0
--- ============================================================
--- select count(*) as active_groups from public.groups where status = 'active';
--- select name, wa_target_id from public.groups where status = 'active' order by name;
---
--- -- لازم يرجع 0 صفوف: أي مجموعة نشطة من غير target = الإرسال عليها هيُرفض
--- select name from public.groups where status = 'active' and (wa_target_id is null or wa_target_id = '');
---
--- -- لازم يرجع 0 صفوف: أي target قديم لسه عايش في الداتابيز
--- select id, name, wa_target_id from public.groups
---  where wa_target_id in ('120363408540676681@g.us','120363426494659715@g.us',
---                         '120363424659242813@g.us','120363424311439802@g.us',
---                         '120363405744712790@g.us');
 
 -- ============================================================
--- بديل اختياري — «إعادة التسمية بدل الأرشفة»
+-- §3) المجموعات الثمانية الجديدة — بالأسماء كما هي في واتساب
 -- ------------------------------------------------------------
--- استخدمه فقط لو عايز سجل الأداء والنقاط القديم يكمل تحت الأسماء الجديدة.
--- **برضه لازم تملأ wa_target_id بالـ JIDs الجديدة** — إعادة التسمية وحدها
--- مش هتغيّر وجهة الرسالة، وده بالظبط اللي بنمنعه هنا.
--- ألغِ القسمين (3) و(4) أعلاه وفعّل هذا البلوك بدلًا منهما:
+-- wa_target_id سيبناه NULL: بيتعبّى أوتوماتيك من زر «اربط الجروبات تلقائيًا»
+-- في Settings بعد مسح الـ QR. (ولو حابب تعبّاه يدويًا، عدّل القيم أدناه.)
+-- ============================================================
+begin;
+
+insert into public.groups (name, description, channel_type, wa_target_id, status) values
+  ('Media Team — General', 'القناة العامة لفريق الميديا — إعلانات وتنسيق عام', 'whatsapp', null, 'active'),
+  ('Design Team',          'فريق التصميم الجرافيكي والهوية البصرية',           'whatsapp', null, 'active'),
+  ('Photography',          'فريق التصوير والتغطية الفوتوغرافية',              'whatsapp', null, 'active'),
+  ('Media Management',     'إدارة منصات التواصل والنشر والتقويم',              'whatsapp', null, 'active'),
+  ('Video & Motion',       'فريق المونتاج والموشن جرافيك',                     'whatsapp', null, 'active'),
+  ('On-Camera Team',       'فريق الظهور أمام الكاميرا والتقديم',               'whatsapp', null, 'active'),
+  ('Creative & Ideas',     'فريق الأفكار الإبداعية وتطوير المحتوى',            'whatsapp', null, 'active'),
+  ('Content Team',         'فريق صناعة المحتوى والكتابة',                      'whatsapp', null, 'active')
+on conflict do nothing;
+
+-- لو مجموعة بالاسم موجودة أصلاً (مؤرشفة من محاولة سابقة) → فعّلها من جديد
+update public.groups
+   set status = 'active', archived_at = null, updated_at = now()
+ where status <> 'active'
+   and lower(name) in (
+     'media team — general', 'design team', 'photography', 'media management',
+     'video & motion', 'on-camera team', 'creative & ideas', 'content team'
+   );
+
+commit;
+
+
+-- ============================================================
+-- §4) ✅ تحقق بعد التنفيذ
+-- ============================================================
+-- لازم يرجع 8:
+--   select count(*) from public.groups where status = 'active';
+--
+-- لازم يرجع 0 صفوف (مفيش مجموعة قديمة فضلت):
+--   select name from public.groups
+--    where lower(name) in ('graphic design','video editing','social media management',
+--                          'social media management and content creation',
+--                          'media coverage and photography','media core','media core team');
+--
+-- الأسماء والـ JIDs (قبل الربط الأوتوماتيك هتلاقي wa_target_id = NULL):
+--   select name, wa_target_id from public.groups where status='active' order by name;
+--
+-- 🛡️ لازم يرجع 0 صفوف (مفيش هدف قديم عايش):
+--   select id, name, wa_target_id from public.groups
+--    where wa_target_id in ('120363408540676681@g.us','120363426494659715@g.us',
+--                           '120363424659242813@g.us','120363424311439802@g.us',
+--                           '120363405744712790@g.us');
+
+
+-- ============================================================
+-- §5) بديل — الأرشفة بدل الحذف (يحافظ على سجل الأداء والنقاط)
+-- ------------------------------------------------------------
+-- لو رجعت تفضّل الاحتفاظ بالتاريخ: **ما تنفّذش §2**، ونفّذ ده بدلًا منه.
+-- المجموعات القديمة بتختفي من الواجهة (كل الاستعلامات بتفلتر status='active')
+-- وسجلها بيفضل محفوظ.
 --
 -- begin;
--- update public.groups set name = 'Design Team',
---        description = 'فريق التصميم الجرافيكي والهوية البصرية',
---        wa_target_id = 'REPLACE_WITH_WA_GROUP_JID', updated_at = now()
---  where lower(name) = 'graphic design' and status = 'active';
---
--- update public.groups set name = 'Video & Motion',
---        description = 'فريق المونتاج والموشن جرافيك',
---        wa_target_id = 'REPLACE_WITH_WA_GROUP_JID', updated_at = now()
---  where lower(name) = 'video editing' and status = 'active';
---
--- update public.groups set name = 'Media Management',
---        description = 'إدارة منصات التواصل والنشر والتقويم',
---        wa_target_id = 'REPLACE_WITH_WA_GROUP_JID', updated_at = now()
---  where lower(name) like 'social media management%' and status = 'active';
---
--- update public.groups set name = 'Photography',
---        description = 'فريق التصوير والتغطية الفوتوغرافية',
---        wa_target_id = 'REPLACE_WITH_WA_GROUP_JID', updated_at = now()
---  where lower(name) in ('media coverage and photography','photography') and status = 'active';
---
--- update public.groups set name = 'Media Team — General',
---        description = 'القناة العامة لفريق الميديا — إعلانات وتنسيق عام',
---        wa_target_id = 'REPLACE_WITH_WA_GROUP_JID', updated_at = now()
---  where lower(name) in ('media core','media core team') and status = 'active';
---
--- insert into public.groups (name, description, wa_target_id) values
---   ('On-Camera Team',   'فريق الظهور أمام الكاميرا والتقديم',    'REPLACE_WITH_WA_GROUP_JID'),
---   ('Creative & Ideas', 'فريق الأفكار الإبداعية وتطوير المحتوى', 'REPLACE_WITH_WA_GROUP_JID'),
---   ('Content Team',     'فريق صناعة المحتوى والكتابة',           'REPLACE_WITH_WA_GROUP_JID')
--- on conflict do nothing;
+-- update public.groups
+--    set status = 'archived', archived_at = now(), wa_target_id = null, updated_at = now()
+--  where status = 'active'
+--    and lower(name) not in (
+--      'media team — general','design team','photography','media management',
+--      'video & motion','on-camera team','creative & ideas','content team');
 -- commit;
+--
+-- ثم نفّذ §3 عادي.
+--
+-- ملاحظة: §2 بيصفّر wa_target_id ضمن الحذف، و§5 بيصفّره صراحةً — في الحالتين
+-- مفيش مجموعة قديمة هتفضل مرتبطة بجروب واتساب، فمستحيل رسالة تروح لها.
+-- والبوابة كمان عندها LEGACY_BLOCKED_JIDS بترفض الـ JIDs الخمسة القديمة بـ 403.
 -- ============================================================

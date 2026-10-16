@@ -175,6 +175,136 @@ app.patch('/api/groups/:id', auth, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
+
+// ---------- مزامنة JIDs من بوابة واتساب إلى قاعدة البيانات ----------
+/**
+ * 🔗 الحلقة الناقصة اللي بتخلي الربط أوتوماتيك:
+ *   امسح QR ← البوابة تكتشف الجروبات وتحلّ الـ JIDs بالاسم ← الزر ده
+ *   يسحبها ويكتبها في groups.wa_target_id ← أي Task يروح لجروبه الجديد.
+ *
+ * الأمان:
+ *  - الأدمن فقط
+ *  - توكن البوابة (`WA_GATEWAY_TOKEN`) سيرفر-سايد — ما يوصلش للمتصفح أبدًا
+ *  - مطابقة تامة بالاسم بعد تطبيع عربي محافظ (تشكيل/ألف/تاء مربوطة/ياء/مسافات)
+ *  - استبعاد أي JID في قائمة حظر البوابة (جروبات الكوميونيتي القديم)
+ *  - أي اسم غامض (أكتر من جروب واتساب بنفس الاسم) → يُرفض ويُبلَّغ، ما يُربطش
+ */
+const AR_DIACRITICS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g;
+function normArName(x) {
+  return String(x || '')
+    .replace(AR_DIACRITICS, '')          // تشكيل
+    .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627')  // أ إ آ ٱ → ا
+    .replace(/\u0629/g, '\u0647')        // ة → ه
+    .replace(/\u0649/g, '\u064A')        // ى → ي
+    .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')  // محارف خفية/اتجاهات
+    // أنواع الشرطة/الواصلات → شرطة واحدة. مهم لأن أسماء المجموعات فيها
+    // em dash («Media Team — General») بينما واتساب غالبًا بيستخدم شرطة عادية،
+    // ومن غير التطبيع ده المطابقة هتفشل والربط الأوتوماتيك مش هيشتغل.
+    .replace(/[\u2010-\u2015\u2212\u00AD\u0640]/g, '-')  // + التطويل العربي (ـ)
+    .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')  // مسافات يونيكود
+    .replace(/[ \t\r\n]+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+const WA_JID_RE = /^\d{10,25}@g\.us$/;
+
+async function fetchGatewayState() {
+  const base = String(
+    process.env.WA_GATEWAY_URL
+    || process.env.VITE_GATEWAY_URL
+    || ''
+  ).trim().replace(/\/+$/, '');
+  const token = String(process.env.WA_GATEWAY_TOKEN || '').trim();
+  if (!base) throw Object.assign(new Error('WA_GATEWAY_URL مش مضبوط في متغيرات البيئة'), { status: 500 });
+  if (!token) throw Object.assign(new Error('WA_GATEWAY_TOKEN مش مضبوط — لازم توكن أدمن البوابة عشان كشف الأسماء والـ JIDs'), { status: 500 });
+  const r = await fetch(`${base}/state?token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw Object.assign(new Error(`البوابة ردّت بـ HTTP ${r.status}`), { status: 502 });
+  const j = await r.json();
+  if (!j || !Array.isArray(j.required)) throw Object.assign(new Error('رد البوابة غير صالح'), { status: 502 });
+  return j;
+}
+
+async function syncJidsHandler(req, res) {
+  if (!isAdmin(req)) return res.status(403).json({ error: 'مزامنة الـ JIDs للأدمن فقط' });
+  try {
+    const gw = await fetchGatewayState();
+    const blocked = new Set((gw.blocked || []).map((x) => String(x).trim()));
+    const liveJids = new Set((gw.groups || []).map((x) => String(x.jid).trim()));
+
+    // تجميع جروبات واتساب المتاحة حسب الاسم المطبّع (لكشف الغموض)
+    const byNorm = new Map();
+    for (const g of (gw.groups || [])) {
+      const jid = String(g.jid || '').trim();
+      if (!WA_JID_RE.test(jid) || blocked.has(jid)) continue;   // قديم أو باطل → خارج الحساب
+      const k = normArName(g.name);
+      if (!k) continue;
+      if (!byNorm.has(k)) byNorm.set(k, []);
+      byNorm.get(k).push({ name: g.name, jid });
+    }
+
+    const { rows: dbGroups } = await pool.query(
+      `select id, name, wa_target_id as "waTargetId" from public.groups
+        where status = 'active' order by name`
+    );
+
+    const bound = [], already = [], ambiguous = [], noMatch = [], blockedHits = [];
+
+    for (const g of dbGroups) {
+      const key = normArName(g.name);
+
+      // لو المجموعة مربوطة أصلاً بـ JID محظور (قديم) → صفّره فورًا
+      if (g.waTargetId && blocked.has(String(g.waTargetId).trim())) {
+        await pool.query('update public.groups set wa_target_id = null, updated_at = now() where id = $1', [g.id]);
+        blockedHits.push({ name: g.name, was: g.waTargetId });
+        g.waTargetId = null;
+      }
+
+      // الأولوية للربط المحلول في البوابة (required) — بيشمل الربط اليدوي manual
+      const resolved = (gw.required || []).find((r) => normArName(r.name) === key);
+      let jid = resolved && WA_JID_RE.test(String(resolved.jid || '').trim())
+        ? String(resolved.jid).trim() : null;
+      let source = resolved && jid ? (resolved.manual ? 'manual-bind' : 'auto-discovery') : null;
+
+      if (!jid) {
+        const cands = byNorm.get(key) || [];
+        if (cands.length === 1) { jid = cands[0].jid; source = 'name-match'; }
+        else if (cands.length > 1) {
+          ambiguous.push({ name: g.name, candidates: cands.map((c) => c.name) });
+          continue;                       // غامض → لا يُربط أبدًا
+        }
+      }
+      if (!jid) { noMatch.push(g.name); continue; }
+      if (blocked.has(jid)) { blockedHits.push({ name: g.name, jid }); continue; }
+      // فحص حيوية: لازم الجروب موجود فعلًا في قائمة جروبات الرقم الحالية
+      if (liveJids.size && !liveJids.has(jid)) {
+        noMatch.push(`${g.name} (الـ JID المحفوظ بقى قديم)`);
+        continue;
+      }
+      if (String(g.waTargetId || '') === jid) { already.push(g.name); continue; }
+
+      await pool.query(
+        'update public.groups set wa_target_id = $2, updated_at = now() where id = $1',
+        [g.id, jid]
+      );
+      bound.push({ id: g.id, name: g.name, jid, source });
+    }
+
+    ok(res, {
+      ok: true,
+      gatewayReady: !!gw.isReady,
+      gatewayMode: gw.mode || null,
+      resolvedAtGateway: gw.resolved ?? null,
+      totalGroups: dbGroups.length,
+      bound, alreadyOk: already, ambiguous, noMatch, clearedBlocked: blockedHits,
+    });
+  } catch (e) {
+    if (e && e.status) return res.status(e.status).json({ error: e.message });
+    fail(res, e);
+  }
+}
+
+app.post('/api/groups-sync-jids', auth, async (req, res) => syncJidsHandler(req, res));
+
 // ---------- Members ----------
 app.get('/api/members', auth, async (req, res) => {
   try {

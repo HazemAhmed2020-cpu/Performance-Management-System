@@ -103,6 +103,9 @@ EOF
 ( cd "$D2" && node test-stale.js ) || RC=1
 rm -rf "$D2"
 
+echo; echo "################ TEST 3 — تطبيع الأسماء العربية للمطابقة ################"
+bash "$HERE/run-name-match.sh" || RC=1
+
 echo
 if [ "$RC" -eq 0 ]; then echo "✅ كل الاختبارات نجحت"; else echo "❌ فيه اختبارات فشلت"; fi
 exit $RC

@@ -845,4 +845,4 @@ on conflict do nothing;
 -- ============================================================
 -- insert into public.app_users (id, email, full_name, role)
 -- select u.id, u.email, 'Hazem (Admin)', 'admin'
--- from auth.users u where u.email = 'hazemsaifallden2040@gmail.com';
+-- from auth.users u where u.email = 'admin@example.com';   -- ← ضع بريدك وقت التنفيذ، لا تكتبه في ملف داخل Git

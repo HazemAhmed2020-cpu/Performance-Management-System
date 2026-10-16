@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type {
   AssignmentHistoryRow, AssignmentStatus, BonusAdjustment, Group, Member, MemberStats, NotificationConfig, ScoreEvent,
   NotificationOutbox, NotificationStatus, NotificationSummary, SendTaskInput,
-  Task, TaskAssignment,
+  Task, TaskAssignment, SyncJidsReport,
 } from '@/lib/types';
 import {
   groupStatsOf, memberStatsOf, seedAssignments, seedGroups, seedMembers, seedTasks,
@@ -81,6 +81,12 @@ interface DemoCtx {
   adjustments: BonusAdjustment[];
   /** تحديث WhatsApp Target ID لمجموعة */
   updateGroupTarget: (groupId: string, waTargetId: string) => Promise<void>;
+  /**
+   * 🔗 سحب الـ JIDs المحلولة من بوابة واتساب وكتابتها في المجموعات أوتوماتيك.
+   * بعد مسح الـ QR البوابة بتكتشف الجروبات وتحلّ الـ JIDs بالاسم — الدالة دي
+   * بتربطها بالمنصة، فأي Task يروح لجروبه الجديد من غير نسخ يدوي.
+   */
+  syncGroupTargets: () => Promise<SyncJidsReport>;
 
   // ---------- نظام الإشعارات ----------
   notificationConfig: NotificationConfig;
@@ -479,6 +485,20 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const syncGroupTargets: DemoCtx['syncGroupTargets'] = useCallback(async () => {
+    if (!(isLive || getToken())) {
+      throw new Error('المزامنة تحتاج الوضع الحقيقي (قاعدة Neon) — الـ API غير متاح حاليًا');
+    }
+    markApiLive(true); setIsLive(true);
+    const r = await apiJson<SyncJidsReport>('/groups-sync-jids', { method: 'POST' });
+    const bound = r.bound ?? [];
+    if (bound.length) {
+      const map = new Map(bound.map((b) => [b.id, b.jid] as const));
+      setGroups((list) => list.map((g) => (map.has(g.id) ? { ...g, waTargetId: map.get(g.id) } : g)));
+    }
+    return r;
+  }, [isLive]);
+
   // ============ نظام الإشعارات (Outbox + Webhook + Logs) ============
   const [notificationConfig, setNotificationConfig] = useState<NotificationConfig>(() => {
     // أمان: لا نحفظ أي API Key في المتصفح إطلاقًا (تُدار سيرفر-سايد فقط)
@@ -661,11 +681,11 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       groupStatsList: (from, to) => groupStatsOf(groups, members, tasks, assignments, from, to),
       weekWindow,
       updateAssignment, sendTask, deleteTask, closeTask, resetDemo, addMember, removeMember, addGroup, addAdjustment, adjustments,
-      updateGroupTarget, notificationConfig, saveNotificationConfig, outbox,
+      updateGroupTarget, syncGroupTargets, notificationConfig, saveNotificationConfig, outbox,
       dispatchTaskNotifications, resendNotification,
     }),
     [isLive, scoreEvents, addScoreEvent, groups, members, tasks, assignments, history, updateAssignment, sendTask, deleteTask, closeTask, refetchAll,
-      resetDemo, addMember, removeMember, addGroup, addAdjustment, adjustments, updateGroupTarget, notificationConfig,
+      resetDemo, addMember, removeMember, addGroup, addAdjustment, adjustments, updateGroupTarget, syncGroupTargets, notificationConfig,
       saveNotificationConfig, outbox, dispatchTaskNotifications, resendNotification],
   );
 
