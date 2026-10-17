@@ -26,6 +26,12 @@ export async function probeApi(): Promise<boolean> {
     }
   }
   apiAvailable = false;
+  degradedToDemo = true;
+  console.warn(
+    '[CTPM] ⚠️ الـ API مش متاح — المنصة اشتغلت بوضع الديمو (localStorage). '
+    + 'البيانات مش بتتحفظ في قاعدة البيانات. على Production ده معناه إن DATABASE_URL '
+    + 'أو الـ API function فيه مشكلة.'
+  );
   return false;
 }
 
@@ -130,17 +136,43 @@ export interface DemoAccount {
 }
 
 const env = import.meta.env;
+
+/**
+ * ⚠️⚠️ كل متغيرات `VITE_*` بتتخبز جوه الـ JS bundle اللي بيتشحن للمتصفح —
+ * يعني أي قيمة هنا **علنية لأي حد يفتح DevTools على الموقع المنشور**.
+ * كان فيه هنا كلمة سر الأدمن الحقيقية مكتوبة hardcoded وبتطلع في الـ bundle. اتشالت.
+ *
+ * القواعد:
+ *  1. `VITE_ADMIN_PASSWORD` **لازم تختلف** عن كلمة سر حساب الأدمن الحقيقي في Neon.
+ *  2. وضع الديمو بياناته في localStorage ومش متصل بأي قاعدة — فكلمة سره مش سرّ حقيقي،
+ *     بس **إعادة استخدام كلمة سر حقيقية هنا = كشفها للعامة**.
+ *  3. الدخول الحقيقي بيتم عبر `/login` على الـ API (bcrypt في Neon) — مش من هنا.
+ */
+const DEMO_ADMIN_EMAIL = String(env.VITE_ADMIN_EMAIL || 'admin@ctpm.local').trim().toLowerCase();
+const DEMO_ADMIN_NAME = String(env.VITE_ADMIN_NAME || 'الأدمن (وضع الديمو)');
+const DEMO_ADMIN_PASSWORD = String(env.VITE_ADMIN_PASSWORD || 'ctpm-demo');
+
 const BUILTIN_ACCOUNTS: DemoAccount[] = [
   {
     userId: 'u-admin',
-    email: env.VITE_ADMIN_EMAIL || 'hazemsaifallden2040@gmail.com',
-    fullName: env.VITE_ADMIN_NAME || 'Hazem (Admin)',
+    email: DEMO_ADMIN_EMAIL,
+    fullName: DEMO_ADMIN_NAME,
     role: 'admin',
-    password: env.VITE_ADMIN_PASSWORD || 'AAIOH2040%%fF%',
+    password: DEMO_ADMIN_PASSWORD,
     builtin: true,
   },
   { userId: 'u-sup', email: 'sup@ctpm.local', fullName: 'مشرف أول', role: 'supervisor', password: '123456', builtin: false },
 ];
+
+/** بريد حساب الأدمن الأساسي — يُضبط من `VITE_BUILTIN_ADMIN_EMAIL` (مُعرّف، مش سرّ) */
+const BUILTIN_ADMIN_EMAIL = String(env.VITE_BUILTIN_ADMIN_EMAIL || DEMO_ADMIN_EMAIL).trim().toLowerCase();
+
+/**
+ * 🚨 true لما المنصة وقعت على وضع الديمو لأن الـ API مش متاح.
+ * على Production دي حالة **تدهور صامت** كانت بتمرّ من غير أي تنبيه:
+ * Neon/Vercel يقع → `probeApi()` يفشل → دخول "أدمن" من localStorage وبيانات مش بتتحفظ.
+ */
+export let degradedToDemo = false;
 
 const ACCOUNTS_KEY = 'ctpm_demo_accounts';
 function ensureStore(): DemoAccount[] {
@@ -159,7 +191,7 @@ export async function listAccounts(): Promise<DemoAccount[]> {
   if (await probeApi()) {
     try {
       const rows = await api<Array<{ id: string; email: string; full_name: string; role: 'admin' | 'supervisor' }>>('/users');
-      return rows.map((r) => ({ userId: r.id, email: r.email, fullName: r.full_name, role: r.role, builtin: r.email === 'hazemsaifallden2040@gmail.com' }));
+      return rows.map((r) => ({ userId: r.id, email: r.email, fullName: r.full_name, role: r.role, builtin: String(r.email).toLowerCase() === BUILTIN_ADMIN_EMAIL }));
     } catch {
       return [];
     }

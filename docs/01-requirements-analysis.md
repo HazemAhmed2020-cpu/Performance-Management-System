@@ -1,5 +1,5 @@
 # 📘 Complete Requirements Analysis
-## Community Task & Performance Management System — Media Community (MVP)
+## Community Task & Performance Management System — Media Committee | 2026–27 (MVP)
 
 | | |
 |---|---|
@@ -25,7 +25,7 @@
 
 النظام ليس Task Manager عاماً — هو **نظام قياس مساهمة**: يجيب فوراً عن: من ساهم أكثر؟ من لم ينجز هذا الأسبوع؟ من يتأخر باستمرار؟ كم نقطة لكل عضو؟ أي Group أفضل أداءً؟
 
-**النطاق الأول:** Media Community (Graphic Design, Video Editing, Social Media Management, Photography, Media Core) — لكن التصميم عام بما يكفي لإضافة أي Groups جديدة دون أي تغيير تقني.
+**النطاق الأول:** Media Committee | 2026–27 (Media Team — General, Design Team, Photography, Media Management, Video & Motion, On-Camera Team, Creative & Ideas, Content Team) — لكن التصميم عام بما يكفي لإضافة أي Groups جديدة دون أي تغيير تقني.
 
 **الـ Stack المخطط** (تفاصيله وقراراته الكاملة في مرحلة الـ Architecture القادمة):
 React + TypeScript + Component-based UI، مع Supabase (PostgreSQL + Auth للمشرفين فقط + RLS)، و n8n للإشعارات والأتمتة.
@@ -181,7 +181,7 @@ React + TypeScript + Component-based UI، مع Supabase (PostgreSQL + Auth لل�
 | صلاحيات Supervisor محصورة بـ Groups معينة | قسم 4.2 | عند نمو الفريق |
 | Audit Log شامل لكل العمليات | يكفي updated_by/at + (O-03 اختياري) للـ MVP | v2 |
 | مرفقات/روابط تسليم داخل النظام | المخرجات تُسلَّم خارج النظام حالياً | عند الحاجة |
-| Multi-Community / Multi-language UI | النطاق الأول Media Community | لاحقاً |
+| Multi-Community / Multi-language UI | النطاق الأول Media Committee \| 2026–27 | لاحقاً |
 | Mobile App | Responsive يكفي | — |
 
 ---
@@ -331,7 +331,7 @@ Group Completion Rate = سجلات completed لأعضاء المجموعة / (س
 
 ### 10.6 مثال رقمي متكامل
 
-مهمة **تصميم بوستر** — 3 نقاط — Deadline الخميس 23:59 — مخصصة لـ Graphic Design، وفيها أحمد:
+مهمة **تصميم بوستر** — 3 نقاط — Deadline الخميس 23:59 — مخصصة لـ Design Team، وفيها أحمد:
 - أحمد completed والـ Completion Date الأربعاء → On Time → **3 نقاط**.
 - سلم الجمعة → Late → **3 نقاط كاملة** (معتمد D-01) — التأخير يظهر في عمود Late وفي On-Time Rate وفي كل التقارير.
 - مريم excused (عذر طبي) → **0 نقطة ولا تدخل مقام النسبة**.

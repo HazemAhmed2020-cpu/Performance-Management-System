@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { Button, Input } from '@/components/ui/primitives';
+import { degradedToDemo } from './api';
 
 export default function LoginPage() {
   const { signIn, user } = useAuth();
@@ -48,6 +49,18 @@ export default function LoginPage() {
           </h1>
           <p className="mt-1 text-sm text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">دخول المشرفين فقط</p>
         </div>
+
+        {degradedToDemo && (
+          <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900 shadow">
+            <p className="font-bold">⚠️ وضع الديمو — الـ API غير متاح</p>
+            <p className="mt-0.5">
+              المنصة ماوصلتش لقاعدة البيانات، فالبيانات بتتحفظ محليًا في المتصفح
+              <b> ومش هتتحفظ فعليًا</b>. على الإنتاج ده معناه إن
+              <code dir="ltr" className="mx-1 font-mono">DATABASE_URL</code>
+              أو دالة الـ API فيها مشكلة.
+            </p>
+          </div>
+        )}
 
         <form
           onSubmit={onSubmit}

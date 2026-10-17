@@ -1,6 +1,6 @@
 # Community Task & Performance Management System
 
-نظام ويب داخلي للمشرفين لإدارة الـ Community (Media Community أولاً): Groups/Members/Tasks ديناميكية + متابعة تنفيذ كل عضو + نقاط وإحصائيات تلقائية + إشعارات n8n/WhatsApp.
+نظام ويب داخلي للمشرفين لإدارة الـ Community (حاليًا: **Media Committee | 2026–27**): Groups/Members/Tasks ديناميكية + متابعة تنفيذ كل عضو + نقاط وإحصائيات تلقائية + إشعارات n8n/WhatsApp.
 
 ## حالة المشروع
 
@@ -28,6 +28,7 @@
 community-task-system/
 ├── docs/     وثائق التحليل والمعمارية
 ├── db/       Migrations + RLS + RPCs + Views + Seed + اختبارات محلية
+├── wa-tools/ بوابة WhatsApp (Baileys) — ربط الجروبات + استخراج JIDs + درع الإرسال
 └── frontend/ تطبيق React + TS — التشغيل: bash start.sh
 ```
 
@@ -36,11 +37,16 @@ community-task-system/
 1. ارفع الريبو لـ GitHub (تم بالفعل) ثم Vercel → **Add New Project** → اختر الريبو
 2. **Root Directory:** `frontend` (مهم!)
 3. Framework Detect: **Vite** تلقائي — Build: `npm run build` — Output: `dist`
-4. **Environment Variables**:
+4. **Environment Variables** (التفاصيل الكاملة في `frontend/.env.example`):
    - `DATABASE_URL` — رابط Neon **المباشر** (بدون `-pooler`) — قاعدة البيانات + الـ API
    - `JWT_SECRET` — سر الجلسات (مثال قوي: `ctpm-prod-9f4e2b7a1c8d3f6e`)
-   - (اختياري للديمو المحلي فقط: `VITE_ADMIN_*`)
-   - `VITE_GATEWAY_URL` — رابط VPS بوابة الواتساب عند تجهيزها
+   - `WA_GATEWAY_URL` — رابط بوابة الواتساب على Railway **(سيرفر-سايد، بدون `VITE_`)**
+   - `WA_GATEWAY_TOKEN` — نفس `WA_ADMIN_TOKEN` على Railway **(سيرفر-سايد)**
+     → مطلوبين لزر «🔗 اربط الجروبات تلقائيًا» في Settings
+   - `VITE_GATEWAY_URL` — نفس رابط البوابة (للفتحة من المتصفح: QR وحالة الربط)
+   - `VITE_GATEWAY_TOKEN` — اختياري: لكشف أسماء الجروبات والـ JIDs في Settings
+   - (اختياري للديمو المحلي فقط: `VITE_ADMIN_*` — ⚠️ بتتخبز في الـ bundle المنشور،
+     فـ**لازم تختلف** عن كلمة سر الأدمن الحقيقية في Neon)
 5. Deploy — إعدادات SPA جاهزة في `frontend/vercel.json` (كل المسارات ترجع للتطبيق)
 
 > **ملاحظة معمارية:** Vercel يشغّل واجهة الموقع فقط. بوابة الواتساب (`wa-tools/`)
@@ -49,4 +55,5 @@ community-task-system/
 ## 🗄️ قاعدة البيانات: Neon PostgreSQL
 - الـ Schema الكامل في `db/neon-schema.sql` (مطبق بالفعل على مشروع Neon)
 - الـ API في `frontend/api/[...path].cjs` — Express على Vercel Serverless (JWT + bcrypt داخل PG)
-- الدخول الحقيقي: البريد `hazemsaifallden2040@gmail.com` (مخزن bcrypt داخل Neon)
+- الدخول الحقيقي: بريد حساب الأدمن (مخزن bcrypt داخل Neon) — **لا يُكتب في الريبو**.
+  أنشئه من SQL Editor بالخطوات في `db/README.md`، واضبط `VITE_BUILTIN_ADMIN_EMAIL` لو محتاج الواجهة تعرفه.

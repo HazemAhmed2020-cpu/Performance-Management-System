@@ -36,7 +36,7 @@ export default function Layout({ children }: { children?: ReactNode }) {
           </div>
           <div>
             <p className="text-sm font-bold leading-tight text-slate-800">CTPM</p>
-            <p className="text-xs text-slate-400">Media Community</p>
+            <p className="text-xs text-slate-400">Media Committee | 2026–27</p>
           </div>
         </div>
 

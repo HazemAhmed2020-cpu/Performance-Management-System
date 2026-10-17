@@ -180,3 +180,22 @@ export interface ScoreEvent {
   supervisor: string;
   createdAt: Date;
 }
+
+/** نتيجة مزامنة الـ JIDs من بوابة واتساب إلى المجموعات (POST /api/groups-sync-jids) */
+export interface SyncJidsReport {
+  ok?: boolean;
+  gatewayReady?: boolean;
+  gatewayMode?: 'oneshot' | 'persist' | null;
+  resolvedAtGateway?: number | null;
+  totalGroups?: number;
+  /** مجموعات اتربطت فعلًا بالـ JID الجديد */
+  bound?: Array<{ id: string; name: string; jid: string; source: 'manual-bind' | 'auto-discovery' | 'name-match' }>;
+  /** مجموعات كانت مربوطة صح من قبل */
+  alreadyOk?: string[];
+  /** أسماء غامضة — أكتر من جروب واتساب بنفس الاسم، فلا تُربط تلقائيًا */
+  ambiguous?: Array<{ name: string; candidates: string[] }>;
+  /** مجموعات مالهاش جروب مطابق في واتساب */
+  noMatch?: string[];
+  /** أهداف قديمة (جروبات الكوميونيتي السابق) اتصفّرت */
+  clearedBlocked?: Array<{ name: string; jid?: string; was?: string }>;
+}
