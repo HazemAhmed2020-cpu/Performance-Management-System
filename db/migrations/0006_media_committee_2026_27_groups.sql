@@ -78,14 +78,20 @@ delete from public.member_groups where group_id in (select id from _old_groups);
 -- 2) أحداث النقاط + البونص/الخصم المرتبطة بمجموعة قديمة
 --    (الجداول دي مش في migrations/0001 — موجودة في القاعدة الحية بس،
 --     فبنفّذ الحذف شرطياً عشان الملف يشتغل على الاتنين)
+-- درع مستقل لكل جدول مش مؤكد الشكل (Neon الحقيقي شكله بيختلف عن الـ migrations):
+-- لو العمود مش موجود أو أي خطأ، بيطبع NOTICE ويكمّل من غير ما يفجّر الترانزاكشن.
 do $$
 begin
-  if to_regclass('public.member_score_events') is not null then
-    execute 'delete from public.member_score_events where group_id in (select id from _old_groups)';
-  end if;
-  if to_regclass('public.bonus_adjustments') is not null then
-    execute 'delete from public.bonus_adjustments where group_id in (select id from _old_groups)';
-  end if;
+  execute 'delete from public.member_score_events where group_id in (select id from _old_groups)';
+exception when others then
+  raise notice '⏭ تخطيت member_score_events: %', sqlerrm;
+end $$;
+
+do $$
+begin
+  execute 'delete from public.bonus_adjustments where group_id in (select id from _old_groups)';
+exception when others then
+  raise notice '⏭ تخطيت bonus_adjustments: %', sqlerrm;
 end $$;
 
 -- 3) سجلات المهام القديمة + تاريخها
