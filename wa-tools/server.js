@@ -14,7 +14,7 @@ const {
   useMultiFileAuthState, fetchLatestWaWebVersion,
 } = require('@whiskeysockets/baileys');
 
-const PORT = 3978;
+const PORT = Number(process.env.PORT) || 3978;   // Render بيحقن PORT — والـ 3978 fallback محلي
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 

@@ -120,3 +120,28 @@ curl -s -X DELETE "$HOST/bind/Photography" -H "X-Gateway-Token: $TOK"
 > ⚠️ **لا تعمل commit لـ** `.baileys_auth/` أو `groups.json` أو `required.json` أو `.api-key`
 > أو `.gw-admin-token` — كلها في `.gitignore`.
 
+
+---
+
+## 🆓 وصفة Render.com (الخطة المجانية المعتمدة 2026-10-17)
+
+1. dashboard.render.com ← **New → Web Service** ← اربط GitHub ← اختر الريبو.
+2. Branch: `main` — **Root Directory: `wa-tools`** — Name: `ctpm-wa-gateway` — Region: Frankfurt.
+3. Instance type: **Free**.
+4. Environment variables:
+   | Var | Value |
+   |---|---|
+   | `WA_MODE` | `persist` |
+   | `WA_ADMIN_TOKEN` | توكن عشوائي قوي (مثلاً `openssl rand -hex 24`) |
+   | `WA_ALLOWED_ORIGINS` | `https://epnu-management.vercel.app,https://zoom-tech.vercel.app` |
+   | `WA_IDLE_LOGOUT_MIN` | `0` |
+5. Create Web Service ← استنى Deploy ← الرابط هيكون `https://ctpm-wa-gateway.onrender.com`.
+6. **Vercel** (مشروع epnu-management ← Settings ← Environment Variables) أضف 4 وأعمل Redeploy:
+   `VITE_GATEWAY_URL` + `VITE_GATEWAY_TOKEN` (للواجهة) و`WA_GATEWAY_URL` + `WA_GATEWAY_TOKEN` (للـ API server-side لزر المزامنة).
+7. **منبّه ضد النوم:** UptimeRobot (مجاني) ← HTTP(S) monitor على `…/state` كل 5 دقايق — بيمنع spin-down بتاع الـ 15 دقيقة.
+8. **الاقتران:** افتح `https://ctpm-wa-gateway.onrender.com/?token=<توكنك>` ← كارت «🔑 الربط بكود الاقتران» ← الرقم بصيغة دولية ← اكتب الكود في واتساب (Link with phone number instead).
+   ⚠️ ديسك Render ephemeral: بعد **كل Deploy جديد** الجلسة بتتمسح → إعادة اقتران بكود جديد (دقيقتين). المنبّه بيمنع النوم مش الـ deploys.
+9. اختبار: أنشئ مهمة في المنصة لفريق موجود ← الرسالة توصل للجروب.
+
+ملاحظات: الـ QR مش مستخدم (واتساب بيرفضه من IPs السحابة) — الكود هو الطريقة الوحيدة المعتمدة.
+البورت بقى ديناميكي (`PORT` من المنصة، fallback محلي 3978).
