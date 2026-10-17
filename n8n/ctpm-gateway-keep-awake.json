@@ -1,0 +1,63 @@
+{
+  "name": "CTPM Gateway Keep-Awake (كل 5 دقايق)",
+  "nodes": [
+    {
+      "id": "schedule-5min",
+      "name": "كل 5 دقايق",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-460, 0],
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "minutes", "minutesInterval": 5 }
+          ]
+        }
+      }
+    },
+    {
+      "id": "http-state-ping",
+      "name": "Ping البوابة /state",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-240, 0],
+      "parameters": {
+        "method": "GET",
+        "url": "__GATEWAY_URL__/state",
+        "options": {
+          "timeout": 120000,
+          "allowUnauthorizedCerts": false
+        }
+      }
+    },
+    {
+      "id": "noop-done",
+      "name": "تم",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [-20, 0],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "كل 5 دقايق": {
+      "main": [
+        [
+          { "node": "Ping البوابة /state", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Ping البوابة /state": {
+      "main": [
+        [
+          { "node": "تم", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "notes": "وظيفته: يمنـع الـ spin-down بتاع Render free (بينام بعد 15 دقيقة بدون ترافيك) — بينج خفيف كل 5 دقايق على /state.\nبعد الاستيراد: بدّل __GATEWAY_URL__ برابط البوابة وفعّل الـ workflow (toggle Active).\nلو خطتك على Render مدفوعة (Starter) — الملف ده مش محتاجه أصلًا، برضه مفيد كـ early-warning لو البوابة فصلت من واتساب."
+}
