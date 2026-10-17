@@ -548,9 +548,11 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     ).replace(/\/+$/, '');
     const url = cfg.webhookUrl.trim() || (gwBase ? `${gwBase}/site-send` : '/gateway/site-send');
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (cfg.apiKey.trim()) headers['X-Api-Key'] = cfg.apiKey.trim();   // مصادقة n8n (لو متظبطة)
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload),
       });
       if (!res.ok) {

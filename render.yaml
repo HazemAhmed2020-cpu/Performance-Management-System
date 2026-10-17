@@ -1,0 +1,27 @@
+# Render Blueprint — بوابة واتساب CTPM (Media Committee | 2026–27)
+# تطبيق بضغطة واحدة: dashboard.render.com ← Blueprints ← New Blueprint Instance ← الريبو ده.
+# بعد التطبيق: خد قيمة WA_ADMIN_TOKEN المتولدة من تبويب Environment وحطها في Vercel
+# (VITE_GATEWAY_TOKEN + WA_GATEWAY_TOKEN) مع VITE_GATEWAY_URL/WA_GATEWAY_URL = رابط الخدمة.
+services:
+  - type: web
+    name: ctpm-wa-gateway
+    runtime: node
+    plan: free
+    branch: main
+    rootDir: wa-tools
+    region: frankfurt
+    numInstances: 1
+    healthCheckPath: /state
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: WA_MODE
+        value: persist
+      - key: WA_IDLE_LOGOUT_MIN
+        value: "0"
+      - key: WA_ALLOWED_ORIGINS
+        value: https://epnu-management.vercel.app,https://zoom-tech.vercel.app
+      - key: WA_ADMIN_TOKEN
+        generateValue: true   # Render بيولّد سر قوي — انسخه لـ Vercel بعد التطبيق

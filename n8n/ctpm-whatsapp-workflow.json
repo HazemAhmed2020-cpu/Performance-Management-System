@@ -1,0 +1,92 @@
+{
+  "name": "CTPM → WhatsApp (Media Committee | 2026–27)",
+  "nodes": [
+    {
+      "id": "webhook-ctpm-task",
+      "name": "CTPM Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-460, 0],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ctpm-task",
+        "responseMode": "responseNode"
+      },
+      "webhookId": "ctpm-task-0001"
+    },
+    {
+      "id": "code-auth-build",
+      "name": "تحقق + تجهيز الإرسال",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-240, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ===== الإعدادات: غيّر التلات قيم دول بعد الاستيراد =====\nconst EXPECT_KEY = '__API_KEY__';            // نفس اللي كاتبه في كارت n8n بالمنصة (سيبه '__API_KEY__' لو مش عايز مصادقة)\n// ==========================================================\nconst h = $json.headers || {};\nconst key = h['x-api-key'] || '';\nif (EXPECT_KEY !== '__API_KEY__' && key !== EXPECT_KEY) {\n  throw new Error('401 — مفتاح X-Api-Key غير مطابق');\n}\nconst b = $json.body || {};\nif (!b.message || !b.group || !b.group.wa_target_id) {\n  throw new Error('400 — الـ payload ناقص (message/group.wa_target_id)');\n}\nreturn {\n  json: {\n    message: b.message,\n    group: { name: b.group.name, wa_target_id: b.group.wa_target_id },\n    idempotency_key: b.idempotency_key || null,\n    event: b.event || 'task.sent'\n  }\n};"
+      }
+    },
+    {
+      "id": "http-gateway-send",
+      "name": "بوابة واتساب /site-send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-20, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "__GATEWAY_URL__/site-send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "Origin", "value": "__PLATFORM_ORIGIN__" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: $json.message, group: $json.group }) }}"
+      }
+    },
+    {
+      "id": "respond-ok",
+      "name": "رد للمنصة",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [200, 0],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, status: 'sent', relay: 'n8n', idempotency_key: $json.idempotency_key || null }) }}"
+      }
+    }
+  ],
+  "connections": {
+    "CTPM Webhook": {
+      "main": [
+        [
+          { "node": "تحقق + تجهيز الإرسال", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "تحقق + تجهيز الإرسال": {
+      "main": [
+        [
+          { "node": "بوابة واتساب /site-send", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "بوابة واتساب /site-send": {
+      "main": [
+        [
+          { "node": "رد للمنصة", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "ctpm"
+  },
+  "pinData": {},
+  "notes": "طريقة التركيب:\n1) استورد الملف ده في n8n (Workflows ← Import from File).\n2) بدّل 3 أماكن: __API_KEY__ (نفس قيمة API Key في كارت n8n بالمنصة)، __GATEWAY_URL__ (رابط البوابة مثال https://ctpm-wa-gateway.onrender.com)، __PLATFORM_ORIGIN__ (مثال https://epnu-management.vercel.app — لازم يكون مسموح في WA_ALLOWED_ORIGINS).\n3) في المنصة: Settings ← كارت n8n ← Webhook URL = https://<n8n-host>/webhook/ctpm-task ← API Key = نفس المفتاح ← حفظ وتفعيل (وشيل Dry-Run).\nملاحظة: من غير الكارت ده، المنصة بترسل للبوابة مباشرة — n8n قناة اختيارية للتسجيل/التوسع."
+}
