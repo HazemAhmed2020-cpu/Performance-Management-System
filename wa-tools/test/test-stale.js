@@ -4,6 +4,7 @@ const B = require('@whiskeysockets/baileys');
 process.env.WA_ADMIN_TOKEN = 'test-admin-token-123';
 process.env.WA_ALLOWED_ORIGINS = 'https://ctpm.vercel.app';
 process.env.WA_MODE = 'persist';
+process.env.WA_INITIAL_JIDS = '{}';   // عالم الاختبار: من غير تثبيت — اكتشاف بالاسم فقط
 process.env.WA_IDLE_LOGOUT_MIN = '0';
 process.env.WA_PER_TARGET_COOLDOWN_MS = '0';
 

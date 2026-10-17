@@ -103,6 +103,9 @@ EOF
 ( cd "$D2" && node test-stale.js ) || RC=1
 rm -rf "$D2"
 
+echo; echo "################ TEST 4 — الـ JIDs المثبتة (سلوك الإنتاج) ################"
+( cd "$WORK" && rm -f required.json groups.json .api-key .gw-admin-token server.patched.js && rm -rf .baileys_auth && node test-pinned.js ) || RC=1
+
 echo; echo "################ TEST 3 — تطبيع الأسماء العربية للمطابقة ################"
 bash "$HERE/run-name-match.sh" || RC=1
 

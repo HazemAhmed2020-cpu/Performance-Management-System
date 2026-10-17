@@ -25,15 +25,39 @@ app.use(express.json({ limit: '1mb' }));
 //    عندها الإرسال هيفشل بوضوح (Fail Closed) بدل ما يروح لجروب غلط.
 // ============================================================
 const COMMUNITY_NAME = 'Media Committee | 2026–27';
+// الـ JIDs مثبّتة من اقتران فعلي برقم الإرسال في 2026-10-17 (كود اقتران بدل الـ QR).
+// وجودها هنا = البوابة تعرف أهدافها حتى قبل groupFetchAllParticipating()،
+// والتوجيه يفضل ثابت بالـ JID مش بالاسم. الاكتشاف بالاسم فضل شغال كتحقق.
+// Override بيئي (للأسوار/اختبارات): WA_INITIAL_JIDS='{"Design Team":"...@g.us"}'
+// أو WA_INITIAL_JIDS='{}' لتصفير التثبيت والرجوع للاكتشاف بالاسم فقط.
+const PINNED_JIDS = {
+  'Media Team \u2014 General': '120363415591852649@g.us',
+  'Design Team':          '120363431732086783@g.us',
+  'Photography':          '120363412236035328@g.us',
+  'Media Management':     '120363431079547736@g.us',
+  'Video & Motion':       '120363430619328963@g.us',
+  'On-Camera Team':       '120363411949423165@g.us',
+  'Creative & Ideas':     '120363430577070774@g.us',
+  'Content Team':         '120363431423561409@g.us',
+};
+let INITIAL_JIDS = PINNED_JIDS;
+if (process.env.WA_INITIAL_JIDS !== undefined) {
+  try {
+    INITIAL_JIDS = JSON.parse(process.env.WA_INITIAL_JIDS);
+    console.log(`[wa] WA_INITIAL_JIDS: تثبيت مُ_override بـ ${Object.keys(INITIAL_JIDS).length} JID من البيئة`);
+  } catch (e) {
+    console.log('[wa] ⚠️ WA_INITIAL_JIDS مش JSON صالح — هنستخدم التثبيت الافتراضي');
+  }
+}
 const GROUPS = [
-  { name: 'Media Team — General', link: '', jid: null },
-  { name: 'Design Team',          link: '', jid: null },
-  { name: 'Photography',          link: '', jid: null },
-  { name: 'Media Management',     link: '', jid: null },
-  { name: 'Video & Motion',       link: '', jid: null },
-  { name: 'On-Camera Team',       link: '', jid: null },
-  { name: 'Creative & Ideas',     link: '', jid: null },
-  { name: 'Content Team',         link: '', jid: null },
+  { name: 'Media Team \u2014 General', link: '', jid: INITIAL_JIDS['Media Team \u2014 General'] || null },
+  { name: 'Design Team',          link: '', jid: INITIAL_JIDS['Design Team'] || null },
+  { name: 'Photography',          link: '', jid: INITIAL_JIDS['Photography'] || null },
+  { name: 'Media Management',     link: '', jid: INITIAL_JIDS['Media Management'] || null },
+  { name: 'Video & Motion',       link: '', jid: INITIAL_JIDS['Video & Motion'] || null },
+  { name: 'On-Camera Team',       link: '', jid: INITIAL_JIDS['On-Camera Team'] || null },
+  { name: 'Creative & Ideas',     link: '', jid: INITIAL_JIDS['Creative & Ideas'] || null },
+  { name: 'Content Team',         link: '', jid: INITIAL_JIDS['Content Team'] || null },
 ];
 
 // ------------------------------------------------------------
@@ -120,6 +144,9 @@ const maskName = (n) => (n ? `${String(n).slice(0, 2)}${'•'.repeat(Math.max(3,
 
 let qrDataUrl = null;
 let status = '⏳ جارٍ التشغيل…';
+let waConnected = false;     // السوكت متصل بسيرفرات واتساب (سواء مسجّل دخول أو لسه)
+let pairingCode = null;      // آخر كود اقتران صدر
+let pairingBusy = false;
 let groups = [];            // [{name, jid}] — كل جروبات الرقم (لا تُكشف من غير توكن)
 let inviteResults = [];     // [{name, jid, actualName, manual}]
 let isReady = false;
@@ -198,7 +225,10 @@ async function startSock() {
 
   sock.ev.on('connection.update', async (u) => {
     const { connection, lastDisconnect, qr } = u;
+    if (connection === 'open') waConnected = true;
+    if (connection === 'close') { waConnected = false; pairingCode = null; }
     if (qr) {
+      waConnected = true;   // وجود QR = السوكت متصل ومنتظر الاقتران
       qrDataUrl = await QRCode.toDataURL(qr, { width: 340, margin: 1 });
       status = getOneShotDone()
         ? '📤 وضع الإرسال: امسح الـ QR برقم مخصص للمجتمع (مش حسابك الشخصي) — يظل متصلاً لإيصال إشعارات المهام تلقائياً'
@@ -519,6 +549,8 @@ app.get('/state', (req, res) => {
     // 🔒 قائمة جروبات الكوميونيتي القديم — بتتعرض للأدمن فقط عشان الـ API
     //    يستبعدها وهو بيربط الـ JIDs بالمجموعات (منع التسريب من طرف الداتابيز كمان)
     blocked: admin ? LEGACY_BLOCKED_JIDS : [],
+    pairing: admin ? pairingCode : null,
+    waConnected,
     groups: admin ? groups : [],
     required: admin
       ? required
@@ -559,6 +591,40 @@ app.post('/bind', async (req, res) => {
   oneShotDone = getOneShotDone();
   console.log(`[wa] 🔗 bind ${name}: ${before || '(none)'} → ${jid}`);
   res.json({ ok: true, name, jid, actualName: known.name, resolved: resolvedCount(), total: GROUPS.length });
+});
+
+// 🔑 POST /pairing-code — كود اقتران بدل الـ QR (موثوق أكتر من سيرفرات/داتاسنتر)
+//    واتساب بيرفض سكان الـ QR أحيانًا من IPs مش residential («Can't link new devices
+//    right now») — طريقة الكود بتتجاوز ده: بتكتب الكود في الهاتف بدل ما تمسح صورة.
+app.post('/pairing-code', async (req, res) => {
+  cors(req, res);
+  if (!isAdminReq(req)) return res.status(401).json({ ok: false, error: 'توكن الأدمن مطلوب (X-Gateway-Token)' });
+  const phone = String(req.body?.phone || '').replace(/[^\d]/g, '');
+  if (!/^\d{10,15}$/.test(phone)) {
+    return res.status(400).json({
+      ok: false,
+      error: 'اكتب الرقم بالصيغة الدولية من غير + ولا مسافات — مثال: 201012345678',
+    });
+  }
+  if (pairingBusy) return res.status(429).json({ ok: false, error: 'فيه طلب اقتران شغال دلوقتي — استنى ثواني' });
+  // استنى السوكت يوصل (لغاية 20 ثانية)
+  for (let i = 0; i < 40 && !waConnected; i++) await new Promise((r) => setTimeout(r, 500));
+  if (!waConnected || !sock) {
+    return res.status(503).json({ ok: false, error: 'البوابة لسه موصلة بسيرفرات واتساب — حاول بعد شوية' });
+  }
+  pairingBusy = true;
+  try {
+    const code = await sock.requestPairingCode(phone);
+    pairingCode = code;
+    status = `🔑 كود الاقتران: ${code} — اكتبه في واتساب (Link with phone number)`;
+    console.log('[wa] 🔑 pairing code issued for', phone.replace(/\d(?=\d{4})/g, '•'));
+    res.json({ ok: true, code, formatted: `${code.slice(0, 4)}-${code.slice(4)}` });
+  } catch (e) {
+    console.log('[wa] pairing error:', e.message);
+    res.status(500).json({ ok: false, error: `واتساب رفض إصدار الكود: ${e.message}` });
+  } finally {
+    pairingBusy = false;
+  }
 });
 
 // 🧹 DELETE /bind/:name — فكّ الربط اليدوي (محمي بتوكن الأدمن)
@@ -604,6 +670,30 @@ app.get('/', (req, res) => {
     والإرسال عليها هيُرفض بخطأ واضح بدل ما يروح لجروب غلط ·
     🔒 الأسماء والـ JIDs <b>مُقنّعة</b> من غير توكن الأدمن — افتح الصفحة بـ
     <code dir="ltr">?token=…</code> عشان تشوفها</p>
+    <div class="card" style="margin-top:12px">
+      <h2>🔑 الربط بكود الاقتران (بديل الـ QR — أوثق من السيرفرات)</h2>
+      <p class="hint" style="margin-bottom:8px">واتساب بيرفض سكان الـ QR أحيانًا من IPs الداتاسنتر
+      («Can't link new devices right now»). الطريقة دي بتتخطاه: اكتب رقمك بالصيغة الدولية
+      (من غير +) وهنديك كود من 8 خانات تدخله في واتساب ← الأجهزة المرتبطة ←
+      <b>Link with phone number instead</b>.</p>
+      <p><input id="ph" dir="ltr" placeholder="201xxxxxxxxx" style="padding:6px 10px;border:1px solid #444;border-radius:8px;background:#111;color:#eee;font-family:monospace">
+      <button class="cp" style="margin-right:6px" onclick="getPc()">اطلب الكود</button></p>
+      <p id="pcOut" class="jid" style="font-size:16px;margin-top:8px"></p>
+    </div>
+    <script>
+    async function getPc(){
+      const out=document.getElementById('pcOut');
+      out.textContent='⏳ جارٍ الطلب…';
+      const t=new URLSearchParams(location.search).get('token')||'';
+      try{
+        const r=await fetch('/pairing-code',{method:'POST',
+          headers:{'Content-Type':'application/json','X-Gateway-Token':t},
+          body:JSON.stringify({phone:document.getElementById('ph').value})});
+        const j=await r.json().catch(()=>({}));
+        out.textContent=j.ok?('✅ الكود: '+j.formatted+'  — صالح لدقايق قليلة'):('❌ '+(j.error||'فشل'));
+      }catch(e){ out.textContent='❌ '+e.message; }
+    }
+    </script>
     <p class="hint">الربط اليدوي عند تعارض الأسماء:
     <code dir="ltr">curl -X POST $HOST/bind -H 'Content-Type: application/json' -H 'X-Gateway-Token: …' -d '{"name":"Photography","jid":"120363…@g.us"}'</code></p>
   </div>

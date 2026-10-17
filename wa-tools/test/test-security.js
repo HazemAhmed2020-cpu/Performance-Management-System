@@ -18,7 +18,8 @@ const ADMIN = 'test-admin-token-123';
 const ORIGIN_OK = 'https://ctpm.vercel.app';
 process.env.WA_ADMIN_TOKEN = ADMIN;
 process.env.WA_ALLOWED_ORIGINS = ORIGIN_OK;
-process.env.WA_MODE = 'persist';          // عشان الربط مايتفصلش أثناء الاختبار
+process.env.WA_MODE = 'persist';
+process.env.WA_INITIAL_JIDS = '{}';   // عالم الاختبار: من غير تثبيت — اكتشاف بالاسم فقط          // عشان الربط مايتفصلش أثناء الاختبار
 process.env.WA_IDLE_LOGOUT_MIN = '0';
 process.env.WA_PER_TARGET_COOLDOWN_MS = '0';
 

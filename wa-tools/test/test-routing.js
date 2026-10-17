@@ -5,17 +5,14 @@ const B = require('@whiskeysockets/baileys');
 process.env.WA_ADMIN_TOKEN = 'test-admin-token-123';
 process.env.WA_ALLOWED_ORIGINS = 'https://ctpm.vercel.app';
 process.env.WA_MODE = 'persist';
+process.env.WA_INITIAL_JIDS = '{}';   // عالم الاختبار: من غير تثبيت — اكتشاف بالاسم فقط
 process.env.WA_IDLE_LOGOUT_MIN = '0';
 process.env.WA_PER_TARGET_COOLDOWN_MS = '0';
 
 const NEW_JID = '120363999888777666@g.us';
-let src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-src = src.replace(
-  "{ name: 'Media Team — General', link: '', jid: null },",
-  `{ name: 'Media Team — General', link: '', jid: '${NEW_JID}' },`
-);
-fs.writeFileSync(path.join(__dirname, 'server.patched.js'), src);
-require(path.join(__dirname, 'server.patched.js'));
+// التثبيت البيئي يغني عن ترقيع الكود: مجموعة واحدة مثبتة بـ JID الاختبار والباقي null
+process.env.WA_INITIAL_JIDS = JSON.stringify({ 'Media Team \u2014 General': NEW_JID });
+require(path.join(__dirname, 'server.js'));
 
 const PREFIX = '📢 مهمة جديدة — فريق ';
 const SUFFIX = 'CTPM · نظام إدارة مهام وأداء الـ Community';
