@@ -40,6 +40,55 @@ const PINNED_JIDS = {
   'Creative & Ideas':     '120363430577070774@g.us',
   'Content Team':         '120363431423561409@g.us',
 };
+// ------------------------------------------------------------
+// 🧠 مخزن الجلسة في Neon (اختياري): CREDS_DB_URL
+// بيحفظ جلسة .baileys_auth في جدول wa_creds — فأي استضافة تقدر تموت أو
+// تتعملها restart وترجع تدخل لوحدها من غير QR ولا كود اقتران جديد.
+// الأمان: الدور wa_creds_role مسموح له بجدول wa_creds بس (migration 0007).
+// ------------------------------------------------------------
+const CREDS_DB_URL = process.env.CREDS_DB_URL || '';
+const CREDS_DIR = path.join(__dirname, '.baileys_auth');
+let _pg = null;
+async function credsDb() {
+  if (!CREDS_DB_URL) return null;
+  if (_pg) return _pg;
+  const mod = await import('pg');
+  const pg = mod.default || mod;
+  _pg = new pg.Client({ connectionString: CREDS_DB_URL, ssl: { rejectUnauthorized: false } });
+  await _pg.connect();
+  return _pg;
+}
+async function credsDownload() {
+  if (!CREDS_DB_URL) return 0;
+  try {
+    const c = await credsDb();
+    const r = await c.query('select id, data from wa_creds');
+    for (const row of r.rows) {
+      const fp = path.join(CREDS_DIR, row.id);
+      fs.mkdirSync(path.dirname(fp), { recursive: true });
+      fs.writeFileSync(fp, Buffer.from(row.data, 'base64'));
+    }
+    if (r.rows.length) console.log(`[wa] 🧠 استرجعت الجلسة من Neon (${r.rows.length} ملف) — دخول من غير QR`);
+    return r.rows.length;
+  } catch (e) { console.log('[wa] ⚠️ credsDownload:', e.message); return 0; }
+}
+async function credsUpload() {
+  if (!CREDS_DB_URL) return;
+  try {
+    const c = await credsDb();
+    if (!fs.existsSync(CREDS_DIR)) return;
+    for (const f of fs.readdirSync(CREDS_DIR)) {
+      const fp = path.join(CREDS_DIR, f);
+      if (!fs.statSync(fp).isFile()) continue;
+      const data = fs.readFileSync(fp).toString('base64');
+      await c.query(
+        'insert into wa_creds (id, data, updated_at) values ($1,$2,now()) on conflict (id) do update set data = $2, updated_at = now()',
+        [f, data],
+      );
+    }
+  } catch (e) { console.log('[wa] ⚠️ credsUpload:', e.message); }
+}
+
 let INITIAL_JIDS = PINNED_JIDS;
 if (process.env.WA_INITIAL_JIDS !== undefined) {
   try {
@@ -213,6 +262,7 @@ const getOneShotDone = () => GROUPS.length > 0 && allGroupsResolved();
 let oneShotDone = getOneShotDone();
 
 async function startSock() {
+  await credsDownload();   // 🧠 لو فيه جلسة محفوظة في Neon — ارجع بيها قبل ما نطلب QR
   const { state, saveCreds } = await useMultiFileAuthState(path.join(__dirname, '.baileys_auth'));
   const { version } = await fetchLatestWaWebVersion().catch(() => ({ version: [2, 3000, 1023734387] }));
   sock = makeWASocket({
@@ -225,7 +275,7 @@ async function startSock() {
 
   sock.ev.on('connection.update', async (u) => {
     const { connection, lastDisconnect, qr } = u;
-    if (connection === 'open') waConnected = true;
+    if (connection === 'open') { waConnected = true; credsUpload(); }
     if (connection === 'close') { waConnected = false; pairingCode = null; }
     if (qr) {
       waConnected = true;   // وجود QR = السوكت متصل ومنتظر الاقتران
@@ -729,6 +779,8 @@ app.get('/', (req, res) => {
     tick(); setInterval(tick, 3000);
   </script></body></html>`);
 });
+
+if (CREDS_DB_URL) setInterval(() => { credsUpload(); }, 45_000);   // 🧠 مزامنة الجلسة كل 45 ثانية
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`[wa] Baileys Gateway on :${PORT}`);

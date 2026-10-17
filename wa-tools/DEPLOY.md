@@ -145,3 +145,22 @@ curl -s -X DELETE "$HOST/bind/Photography" -H "X-Gateway-Token: $TOK"
 
 ملاحظات: الـ QR مش مستخدم (واتساب بيرفضه من IPs السحابة) — الكود هو الطريقة الوحيدة المعتمدة.
 البورت بقى ديناميكي (`PORT` من المنصة، fallback محلي 3978).
+
+---
+
+## 🤗 وصفة Hugging Face Spaces + Neon (المعتمدة 2026-10-18 — مجاني من غير كارت)
+
+1. نفّذ `db/migrations/0007_wa_session_store.sql` في Neon SQL Editor (بيعمل جدول `wa_creds` + دور محدود `wa_creds_role`).
+2. جهّز `CREDS_DB_URL`: من Neon ← Connection details ← انسخ الـ host وابني:
+   `postgresql://wa_creds_role:a3f8c1d9e2b746509c8d1e2f3a4b5c6d@<HOST>/neondb?sslmode=require`
+3. huggingface.co ← حساب بالإيميل (من غير كارت) ← **New Space**:
+   SDK = **Docker** · Visibility = **Public** (المجاني) · الاسم `ctpm-wa-gateway`.
+4. Space ← Settings ← **Variables and secrets** ضيف:
+   `WA_MODE=persist` · `WA_IDLE_LOGOUT_MIN=0` ·
+   `WA_ALLOWED_ORIGINS=https://epnu-management.vercel.app,https://zoom-tech.vercel.app` ·
+   `WA_ADMIN_TOKEN=<توكنك>` · `CREDS_DB_URL=<من خطوة 2>`
+5. ارفع للـ Space: Dockerfile + server.js + package.json + package-lock.json
+   (git push من مجلد فاضي على الـ Space repo، أو Upload من الويب، أو سلّم الوكيل HF write token).
+6. الرابط الثابت: `https://<user>-ctpm-wa-gateway.hf.space` ← حطه في Vercel:
+   `VITE_GATEWAY_URL` + `WA_GATEWAY_URL` و`VITE_GATEWAY_TOKEN` + `WA_GATEWAY_TOKEN` = توكن الأدمن ← Redeploy.
+7. اقتران **مرة واحدة** بكود الاقتران. بعدها أي restart للـ Space = دخول تلقائي من Neon (من غير QR/كود).
