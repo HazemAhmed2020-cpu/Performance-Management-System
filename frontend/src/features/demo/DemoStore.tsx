@@ -550,7 +550,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     // مسار الموقع المحمي: بدون أي مفاتيح في المتصفح — الحماية بالقالب + القائمة البيضاء + حد الإرسال
     const gwBase = (
       (import.meta.env.VITE_GATEWAY_URL as string | undefined)
-      || 'https://performance-management-system-production-9599.up.railway.app'
+      || 'https://0lhe6bt3m1qw-production-7rwbizy5.europe-west1.suga.run'
     ).replace(/\/+$/, '');
     const url = cfg.webhookUrl.trim() || (gwBase ? `${gwBase}/site-send` : '/gateway/site-send');
     try {

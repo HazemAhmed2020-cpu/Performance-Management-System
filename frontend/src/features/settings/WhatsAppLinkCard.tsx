@@ -15,7 +15,7 @@ import type { SyncJidsReport } from '@/lib/types';
 const GW_TOKEN = ((import.meta.env.VITE_GATEWAY_TOKEN as string | undefined) || '').trim();
 const RAW_GW = (
   (import.meta.env.VITE_GATEWAY_URL as string | undefined)
-  || 'https://performance-management-system-production-9599.up.railway.app'
+  || 'https://0lhe6bt3m1qw-production-7rwbizy5.europe-west1.suga.run'
 ).trim();
 const GATEWAY_URL = RAW_GW.replace(/\/+$/, ''); // بدون تكرار slash
 const STATE_URL = GATEWAY_URL
