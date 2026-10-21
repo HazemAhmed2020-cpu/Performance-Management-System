@@ -1,0 +1,12 @@
+node_modules
+test
+home-host
+.baileys_auth
+.wwebjs_cache
+groups.json
+required.json
+.api-key
+DEPLOY.md
+railway.json
+start.sh
+.nvmrc
