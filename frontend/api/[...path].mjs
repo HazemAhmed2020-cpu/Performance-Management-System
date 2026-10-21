@@ -28,11 +28,22 @@ const pool = new Pool({
 });
 
 const JWT_SECRET = process.env.JWT_SECRET || 'ctpm-dev-secret-change-me';
+// تحذير بدل الفشل الصامت: لو السر مش مضبوط على الإنتاج، كل التوكنات بتتوقّع
+// بسر معروف = اختراق مصادقة. بننبّه بوضوح في اللوج.
+if (!process.env.JWT_SECRET) {
+  console.error('[ctpm-api] ⚠️ JWT_SECRET غير مضبوط — بنستخدم سر افتراضي معروف. اضبطه في متغيرات البيئة فورًا.');
+}
 const ok = (res, data) => res.json(data);
 const fail = (res, e) => {
   const msg = String(e.message || e);
   const status = /42501|Forbidden|Not authenticated/.test(msg) ? 403
     : /23514|23505|23503|55006|Title|Points|group/i.test(msg) ? 400 : 500;
+  // 🔒 أخطاء الخادم غير المتوقعة (500) مابترجعش نص القاعدة/الاستثناء للعميل
+  //    (كان ممكن يسرّب أسماء جداول/أعمدة أو تفاصيل داخلية). التفاصيل في اللوج.
+  if (status === 500) {
+    console.error('[ctpm-api] 500:', msg);
+    return res.status(500).json({ error: 'حدث خطأ غير متوقع بالخادم' });
+  }
   res.status(status).json({ error: msg });
 };
 
@@ -53,6 +64,24 @@ function auth(req, res, next) {
 }
 const isAdmin = (req) => req.user?.role === 'admin';
 
+// محدّد بسيط لمحاولات الدخول لكل IP (دفاع-في-العمق ضد التخمين). بالذاكرة،
+// فهو لكل نسخة serverless — مش بديل عن حماية الحافة، لكنه بيصعّب الـ brute-force.
+const loginHits = new Map();
+const LOGIN_WINDOW_MS = 10 * 60 * 1000;
+const LOGIN_MAX = 10;
+function loginIp(req) {
+  return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()
+    || req.socket?.remoteAddress || 'unknown';
+}
+function loginRateLimited(req) {
+  const ip = loginIp(req);
+  const now = Date.now();
+  const rec = loginHits.get(ip);
+  if (!rec || now - rec.start > LOGIN_WINDOW_MS) { loginHits.set(ip, { start: now, n: 1 }); return false; }
+  rec.n += 1;
+  return rec.n > LOGIN_MAX;
+}
+
 // تنفيذ استعلامات بهوية المستخدم (للـ Triggers وRPCs)
 async function asUser(req, fn) {
   const c = await pool.connect();
@@ -66,6 +95,9 @@ async function asUser(req, fn) {
 
 app.post('/api/login', async (req, res) => {
   try {
+    if (loginRateLimited(req)) {
+      return res.status(429).json({ error: 'محاولات دخول كتير — استنى شوية وجرّب تاني' });
+    }
     const { email, password } = req.body || {};
     if (!email || !password) return res.status(400).json({ error: 'البريد وكلمة المرور مطلوبان' });
     const { rows } = await pool.query(
@@ -77,6 +109,7 @@ app.post('/api/login', async (req, res) => {
     const u = rows[0];
     if (!u || !u.match) return res.status(401).json({ error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة' });
     if (!u.is_active) return res.status(403).json({ error: 'هذا الحساب معطّل' });
+    loginHits.delete(loginIp(req));   // دخول ناجح → صفّر العدّاد عشان مانقفلش مستخدم شرعي
     ok(res, {
       token: sign(u),
       user: { userId: u.id, email: u.email, fullName: u.full_name, role: u.role },
@@ -415,6 +448,8 @@ app.post('/api/member-update', auth, async (req, res) => {
   try {
     const { displayName, status, groupIds, remove } = req.body || {};
     if (remove) {
+      // الحذف النهائي (غير قابل للتراجع) للأدمن فقط — متوافق مع قرار D-03
+      if (!isAdmin(req)) return res.status(403).json({ error: 'حذف الأعضاء للأدمن فقط' });
       // حذف نهائي في معاملة واحدة (كله أو لا شيء) وبالترتيب الصحيح للـ FKs:
       //  ★ assignment_history بتشاور على task_assignments بقيد on delete restrict،
       //    فلازم تتمسح الأول — غير كده الحذف بيترفض بـ:

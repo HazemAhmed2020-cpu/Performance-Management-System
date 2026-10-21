@@ -4,6 +4,7 @@ import { Badge, Button, Input, PageHeader, Select } from '@/components/ui/primit
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { useDemo } from '@/features/demo/DemoStore';
+import { useAuth } from '@/features/auth/AuthContext';
 import { useToast } from '@/app/toast';
 import type { Member } from '@/lib/types';
 import { fmtDate } from '@/lib/utils';
@@ -12,6 +13,8 @@ export default function MembersPage() {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const { groups, members, memberStats, addMember, removeMember } = useDemo();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const { push } = useToast();
 
   // إضافة عضو
@@ -190,13 +193,15 @@ export default function MembersPage() {
           <Link to={`/members/${m.id}`} className="text-xs font-medium text-brand-600 hover:underline">
             الأداء التفصيلي
           </Link>
-          <Button
-            variant="ghost"
-            className="!px-2 !py-1 text-xs !text-rose-600 hover:!bg-rose-50"
-            onClick={() => setRemoveTarget(m)}
-          >
-            إزالة
-          </Button>
+          {isAdmin && (
+            <Button
+              variant="ghost"
+              className="!px-2 !py-1 text-xs !text-rose-600 hover:!bg-rose-50"
+              onClick={() => setRemoveTarget(m)}
+            >
+              إزالة
+            </Button>
+          )}
         </div>
       ),
     },

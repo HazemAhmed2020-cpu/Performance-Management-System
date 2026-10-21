@@ -94,6 +94,8 @@ export async function loadSession(): Promise<SessionUser | null> {
       return null;
     }
   }
+  // على الإنتاج مابنرجّعش جلسة ديمو من localStorage لو الـ API وقع
+  if (import.meta.env.PROD) return null;
   return getStoredSession();
 }
 
@@ -108,7 +110,13 @@ export async function signIn(email: string, password: string): Promise<SessionUs
     localStorage.setItem(STORAGE_KEY, JSON.stringify(r.user));
     return r.user;
   }
-  // ---- وضع الديمو ----
+  // 🔒 على الإنتاج: ممنوع السقوط لوضع الديمو. غير كده، لو الـ API وقع كان
+  //    أي حد يقدر يدخل بحساب الأدمن المخبوز في الـ bundle (بيانات علنية).
+  //    بدل كده بنفشل بوضوح ونخلي المستخدم يحاول تاني.
+  if (import.meta.env.PROD) {
+    throw new Error('تعذّر الاتصال بالخادم — الخدمة غير متاحة مؤقتًا. حاول بعد لحظات.');
+  }
+  // ---- وضع الديمو (تطوير محلي فقط) ----
   await new Promise((r) => setTimeout(r, 400));
   const acc = ensureStore().find(
     (a) => a.email.toLowerCase() === email.trim().toLowerCase() && a.password === password,
