@@ -22,6 +22,12 @@ export default function MembersPage() {
   // إزالة عضو (أرشفة)
   const [removeTarget, setRemoveTarget] = useState<Member | null>(null);
 
+  // استيراد جماعي من ملف/قائمة
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importBusy, setImportBusy] = useState(false);
+  const [importReport, setImportReport] = useState<{ added: number; skipped: string[]; unknown: string[] } | null>(null);
+
   const stats = useMemo(() => new Map(memberStats().map((s) => [s.memberId, s])), [memberStats]);
 
   const rows = useMemo(
@@ -39,6 +45,33 @@ export default function MembersPage() {
       ...f,
       groups: f.groups.includes(id) ? f.groups.filter((x) => x !== id) : [...f.groups, id],
     }));
+  }
+
+  async function onImport() {
+    const lines = importText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return;
+    setImportBusy(true);
+    const skipped: string[] = [];
+    const unknown = new Set<string>();
+    let added = 0;
+    for (const line of lines) {
+      const parts = line.split(',');
+      const name = (parts[0] || '').trim();
+      if (!name) continue;
+      if (members.some((m) => m.displayName.trim().toLowerCase() === name.toLowerCase())) { skipped.push(name); continue; }
+      const groupIds: string[] = [];
+      for (const gn of parts.slice(1).join(',').split('+')) {
+        const t = gn.trim();
+        if (!t) continue;
+        const g = groups.find((x) => x.name.trim() === t) || groups.find((x) => x.name.trim().toLowerCase() === t.toLowerCase());
+        if (g) groupIds.push(g.id);
+        else unknown.add(t);
+      }
+      try { await addMember({ displayName: name, groupIds }); added++; } catch { skipped.push(name); }
+    }
+    setImportReport({ added, skipped, unknown: [...unknown] });
+    setImportBusy(false);
+    push(`✅ الاستيراد خلص: ${added} عضو جديد`, 'success');
   }
 
   async function onAddMember() {
@@ -146,7 +179,12 @@ export default function MembersPage() {
     <>
       <PageHeader
         title="Members"        actions={
-          <Button variant="primary" onClick={() => setAddOpen(true)}>+ إضافة عضو</Button>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => { setImportOpen(true); setImportReport(null); }}>
+              📥 استيراد من ملف/قائمة
+            </Button>
+            <Button variant="primary" onClick={() => setAddOpen(true)}>+ إضافة عضو</Button>
+          </div>
         }
       />
 
@@ -177,6 +215,67 @@ export default function MembersPage() {
       </div>
 
       <DataTable columns={cols} rows={rows} keyOf={(m) => m.id} emptyTitle="لا يوجد أعضاء مطابقون" />
+
+      {/* Modal: استيراد جماعي */}
+      <Modal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title="استيراد أعضاء بالجملة"
+        footer={
+          <>
+            <Button variant="primary" disabled={importBusy} onClick={onImport}>{importBusy ? 'جارٍ الاستيراد…' : 'استيراد'}</Button>
+            <Button variant="ghost" onClick={() => setImportOpen(false)}>إغلاق</Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800">
+            📄 <b>منين أجيب ملف الأعضاء؟</b> واتساب مبيصدّرش قائمة أعضاء الجروب — المصدر العملي هو
+            سبريدشيت المشرفين (Excel أو Google Sheets): عمود أول الأسماء، وعمود اختياري تاني اسم المجموعة
+            (أكتر من مجموعة بعلامة +). احفظه CSV أو انسخ العمود والصقه هنا مباشرة.
+          </p>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">ارفع ملف CSV / TXT</label>
+            <input
+              type="file"
+              accept=".csv,.txt,text/csv,text/plain"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                const r = new FileReader();
+                r.onload = () => setImportText(String(r.result || ''));
+                r.readAsText(f);
+              }}
+              className="block w-full text-sm file:ml-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-medium"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">أو الصق القائمة (عضو في كل سطر)</label>
+            <textarea
+              dir="rtl"
+              rows={8}
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 p-2 font-mono text-sm"
+              placeholder={'أحمد محمود\nسارة علي, Design Team\nعمر خالد, Video & Motion+Photography'}
+            />
+          </div>
+          <p className="text-xs text-slate-500">
+            الصيغة: <code>الاسم</code> أو <code>الاسم, المجموعة</code> أو <code>الاسم, مجموعة1+مجموعة2</code> — الأسماء المكررة بتتخطى تلقائيًا.
+          </p>
+          {importReport && (
+            <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+              <p>✅ اتضاف: <b>{importReport.added}</b></p>
+              {importReport.skipped.length > 0 && (
+                <p>⏭ اتخطى (مكرر أو فشل): <b>{importReport.skipped.length}</b> — {importReport.skipped.slice(0, 8).join('، ')}{importReport.skipped.length > 8 ? '…' : ''}</p>
+              )}
+              {importReport.unknown.length > 0 && (
+                <p>⚠️ أسماء مجموعات مش موجودة (مات ASSIGNـتش): {importReport.unknown.join('، ')}</p>
+              )}
+            </div>
+          )}
+        </div>
+      </Modal>
 
       {/* Modal: إضافة عضو */}
       <Modal
