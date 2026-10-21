@@ -33,14 +33,19 @@ create unique index groups_active_name_uidx on public.groups (lower(name)) where
 
 -- ---------- members ----------
 create table public.members (
-  id            uuid primary key default gen_random_uuid(),
-  display_name  text not null,
-  status        text not null default 'active' check (status in ('active','inactive','archived')),
-  join_date     date,
-  created_at    timestamptz not null default now(),
-  updated_at    timestamptz not null default now(),
-  archived_at   timestamptz
+  id              uuid primary key default gen_random_uuid(),
+  display_name    text not null,
+  status          text not null default 'active' check (status in ('active','inactive','archived')),
+  join_date       date,
+  -- مفتاح منع التكرار غير المقصود (دابل-كليك/retry) — راجع migration 0008
+  idempotency_key text,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  archived_at     timestamptz
 );
+-- أول طلب إضافة بس اللي بيتسجّل؛ أي إعادة بنفس المفتاح بترجع نفس العضو
+create unique index if not exists members_idem_uidx
+  on public.members (idempotency_key) where idempotency_key is not null;
 
 -- ---------- member_groups ----------
 create table public.member_groups (

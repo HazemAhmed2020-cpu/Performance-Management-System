@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   AssignmentHistoryRow, AssignmentStatus, BonusAdjustment, Group, Member, MemberStats, NotificationConfig, ScoreEvent,
   NotificationOutbox, NotificationStatus, NotificationSummary, SendTaskInput,
@@ -68,7 +68,7 @@ interface DemoCtx {
   deleteTask: (taskId: string) => Promise<string>;
   closeTask: (taskId: string) => Promise<void>;
   resetDemo: () => Promise<void>;
-  addMember: (input: { displayName: string; groupIds: string[]; status?: 'active' | 'inactive'; joinDate?: string }) => Promise<string>;
+  addMember: (input: { displayName: string; groupIds: string[]; status?: 'active' | 'inactive'; joinDate?: string; idempotencyKey?: string }) => Promise<string>;
   /** إزالة عضو نهائياً من الديمو مع كل سجلاته وتاريخه */
   removeMember: (memberId: string) => Promise<string>;
   /** إضافة مجموعة جديدة — متاحة للأدمن والمشرف */
@@ -109,6 +109,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [adjustments, setAdjustments] = useState<BonusAdjustment[]>([]);
   const [scoreEvents, setScoreEvents] = useState<ScoreEvent[]>([]);
   const [isLive, setIsLive] = useState(false);
+  // مفاتيح إضافة الأعضاء المستخدمة في وضع الديمو — لمنع تكرار نفس المحاولة محليًا
+  const demoAddKeys = useRef<Set<string>>(new Set());
 
   const refetchAll = useCallback(async () => {
     const [g, m, t, adj] = await Promise.all([
@@ -349,10 +351,14 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     if (!name) throw new Error('اسم العضو مطلوب');
     if (isLive || getToken()) {
     markApiLive(true); setIsLive(true);
+      // الـ idempotencyKey بيتبعت جوه الجسم — السيرفر بيتكفّل بمنع التكرار
       await apiJson('/members', { method: 'POST', body: JSON.stringify(input) });
       try { await refetchAll(); } catch { /* */ }
       return name;
     }
+    // ديمو محلي: نمنع تكرار نفس المحاولة بنفس المفتاح (دابل-كليك)
+    if (input.idempotencyKey && demoAddKeys.current.has(input.idempotencyKey)) return name;
+    if (input.idempotencyKey) demoAddKeys.current.add(input.idempotencyKey);
     const id = genId('m');
     setMembers((list) => [
       ...list,

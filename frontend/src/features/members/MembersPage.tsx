@@ -16,8 +16,21 @@ export default function MembersPage() {
 
   // إضافة عضو
   const [addOpen, setAddOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', groups: [] as string[], status: 'active', joinDate: '' });
+  const [form, setForm] = useState({ name: '', groups: [] as string[], status: 'active', joinDate: '', key: '' });
   const [formError, setFormError] = useState<string | null>(null);
+  const [addBusy, setAddBusy] = useState(false);        // يمنع الإرسال المزدوج (دابل-كليك)
+  const [dupConfirm, setDupConfirm] = useState(false);  // تأكيد إضافة شخص بنفس اسم عضو موجود
+
+  // مفتاح جديد لكل فتح للنافذة — يتعاد استخدامه مع الدابل-كليك/retry فيُمنع التكرار
+  const newKey = () =>
+    (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
+      ? crypto.randomUUID()
+      : `m-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  function openAdd() {
+    setForm({ name: '', groups: [], status: 'active', joinDate: '', key: newKey() });
+    setFormError(null);
+    setAddOpen(true);
+  }
 
   // إزالة عضو (أرشفة)
   const [removeTarget, setRemoveTarget] = useState<Member | null>(null);
@@ -67,28 +80,42 @@ export default function MembersPage() {
         if (g) groupIds.push(g.id);
         else unknown.add(t);
       }
-      try { await addMember({ displayName: name, groupIds }); added++; } catch { skipped.push(name); }
+      try { await addMember({ displayName: name, groupIds, idempotencyKey: newKey() }); added++; } catch { skipped.push(name); }
     }
     setImportReport({ added, skipped, unknown: [...unknown] });
     setImportBusy(false);
     push(`✅ الاستيراد خلص: ${added} عضو جديد`, 'success');
   }
 
-  async function onAddMember() {
+  async function onAddMember(force = false) {
+    if (addBusy) return;                                 // الحارس الأساسي ضد الدابل-كليك
+    const name = form.name.trim();
+    if (!name) { setFormError('اسم العضو مطلوب'); return; }
+    // تنبيه ودّي لو في عضو نشط بنفس الاسم — مسموح نكمّل عن قصد بعد التأكيد
+    if (!force) {
+      const clash = members.some(
+        (m) => m.status !== 'archived' && m.displayName.trim().toLowerCase() === name.toLowerCase(),
+      );
+      if (clash) { setDupConfirm(true); return; }
+    }
+    setDupConfirm(false);
+    setAddBusy(true);
     try {
-      if (!form.name.trim()) throw new Error('اسم العضو مطلوب');
-      const name = await addMember({
-        displayName: form.name,
+      const added = await addMember({
+        displayName: name,
         groupIds: form.groups,
         status: form.status as 'active' | 'inactive',
         joinDate: form.joinDate || undefined,
+        idempotencyKey: form.key,                        // ← يمنع التكرار سيرفر-سايد
       });
-      push(`✅ أُضيف العضو "${name}"${form.groups.length ? ` إلى ${form.groups.length} من المجموعات` : ''}`, 'success');
+      push(`✅ أُضيف العضو "${added}"${form.groups.length ? ` إلى ${form.groups.length} من المجموعات` : ''}`, 'success');
       setAddOpen(false);
-      setForm({ name: '', groups: [], status: 'active', joinDate: '' });
+      setForm({ name: '', groups: [], status: 'active', joinDate: '', key: '' });
       setFormError(null);
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'خطأ غير متوقع');
+    } finally {
+      setAddBusy(false);
     }
   }
 
@@ -183,7 +210,7 @@ export default function MembersPage() {
             <Button variant="secondary" onClick={() => { setImportOpen(true); setImportReport(null); }}>
               📥 استيراد من ملف/قائمة
             </Button>
-            <Button variant="primary" onClick={() => setAddOpen(true)}>+ إضافة عضو</Button>
+            <Button variant="primary" onClick={openAdd}>+ إضافة عضو</Button>
           </div>
         }
       />
@@ -284,8 +311,10 @@ export default function MembersPage() {
         title="إضافة عضو جديد"
         footer={
           <>
-            <Button variant="primary" onClick={onAddMember}>إضافة</Button>
-            <Button variant="ghost" onClick={() => setAddOpen(false)}>إلغاء</Button>
+            <Button variant="primary" disabled={addBusy} onClick={() => onAddMember()}>
+              {addBusy ? 'جارٍ الإضافة…' : 'إضافة'}
+            </Button>
+            <Button variant="ghost" disabled={addBusy} onClick={() => setAddOpen(false)}>إلغاء</Button>
           </>
         }
       >
@@ -331,6 +360,16 @@ export default function MembersPage() {
           </p>
         </div>
       </Modal>
+
+      {/* تأكيد إضافة شخص بنفس اسم عضو موجود (مسموح عن قصد) */}
+      <ConfirmDialog
+        open={dupConfirm}
+        onClose={() => setDupConfirm(false)}
+        onConfirm={() => onAddMember(true)}
+        title="اسم مكرر"
+        confirmLabel="نعم، أضفه كشخص جديد"
+        message={`فيه عضو بالاسم "${form.name.trim()}" موجود بالفعل. لو ده شخص تاني بنفس الاسم اضغط تأكيد — الإضافة المكررة بالغلط (دابل-كليك) بتتمنع تلقائيًا.`}
+      />
 
       {/* تأكيد إزالة عضو */}
       <ConfirmDialog

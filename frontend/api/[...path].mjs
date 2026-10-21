@@ -326,38 +326,87 @@ app.get('/api/members', auth, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
+// هل عمود idempotency_key موجود؟ (migration 0008) — بنفحص مرة ونكاش النتيجة.
+// الكاش بيتصفّر مع كل بارد-ستارت لـ serverless، فبعد تطبيق الـ migration
+// هيتكشف تلقائيًا من غير إعادة نشر.
+let _membersHasIdem = null;
+async function membersHasIdemCol(c) {
+  if (_membersHasIdem !== null) return _membersHasIdem;
+  try {
+    const r = await c.query(
+      `select 1 from information_schema.columns
+        where table_schema='public' and table_name='members' and column_name='idempotency_key' limit 1`
+    );
+    _membersHasIdem = (r.rowCount || 0) > 0;
+  } catch { _membersHasIdem = false; }
+  return _membersHasIdem;
+}
+
 app.post('/api/members', auth, async (req, res) => {
   try {
     const { displayName, groupIds, status, joinDate } = req.body || {};
     if (!displayName?.trim()) return res.status(400).json({ error: 'الاسم مطلوب' });
+    // 🔁 مفتاح منع التكرار — الواجهة بتبعت مفتاح واحد لكل محاولة إضافة
+    //    (نفس المفتاح مع الدابل-كليك والـ retry). السيرفر بيضمن إن أول طلب بس
+    //    اللي بيتسجّل عبر ON CONFLICT DO NOTHING — فالسباق (race) بين طلبين
+    //    متزامنين بيتحل على مستوى القاعدة، مش بفحص واجهة. شخص تاني بنفس الاسم
+    //    عن قصد لسه مسموح (مفتاح جديد) — إحنا بنمنع التكرار غير المقصود بس.
+    const idemRaw = (req.body || {}).idempotencyKey;
+    const idemKey = typeof idemRaw === 'string' && idemRaw.trim() ? idemRaw.trim().slice(0, 100) : null;
     // معاملة واحدة: العضو + عضويات المجموعات — أو لا شيء (Rollback كامل)
-    const id = await asUser(req, async (c) => {
+    const result = await asUser(req, async (c) => {
+      // fallback آمن: لو migration 0008 لسه ماتطبّقتش (العمود مش موجود)،
+      // بنعمل إدراج عادي من غير ما نكسر — الحماية بتتفعّل أول ما العمود يبقى موجود.
+      const hasIdem = idemKey ? await membersHasIdemCol(c) : false;
       await c.query('begin');
       try {
-        const ins = await c.query(
-          `insert into public.members (display_name, status, join_date) values ($1,$2,$3) returning id, display_name`,
-          [displayName.trim(), status === 'inactive' ? 'inactive' : 'active', joinDate || null]
-        );
-        if (!ins.rowCount || !ins.rows?.length) throw new Error('فشل حفظ العضو في القاعدة');
-        const newId = ins.rows[0].id;
+        let newId;
+        let duplicate = false;
+        if (hasIdem) {
+          // ON CONFLICT يُستنتج من الـ unique index الجزئي على idempotency_key.
+          const ins = await c.query(
+            `insert into public.members (display_name, status, join_date, idempotency_key)
+             values ($1,$2,$3,$4)
+             on conflict (idempotency_key) where idempotency_key is not null do nothing
+             returning id`,
+            [displayName.trim(), status === 'inactive' ? 'inactive' : 'active', joinDate || null, idemKey]
+          );
+          if (ins.rows?.length) {
+            newId = ins.rows[0].id;
+          } else {
+            // تعارض على المفتاح = إعادة إرسال لنفس المحاولة → رجّع العضو الموجود
+            const ex = await c.query('select id from public.members where idempotency_key=$1', [idemKey]);
+            if (!ex.rows?.length) throw new Error('فشل حفظ العضو في القاعدة');
+            newId = ex.rows[0].id;
+            duplicate = true;
+          }
+        } else {
+          // العمود مش موجود أو مفيش مفتاح — إدراج عادي (السلوك القديم، آمن)
+          const ins = await c.query(
+            `insert into public.members (display_name, status, join_date) values ($1,$2,$3) returning id`,
+            [displayName.trim(), status === 'inactive' ? 'inactive' : 'active', joinDate || null]
+          );
+          if (!ins.rows?.length) throw new Error('فشل حفظ العضو في القاعدة');
+          newId = ins.rows[0].id;
+        }
+
+        // ربط المجموعات idempotent (on conflict) — آمن حتى في حالة الإعادة
         for (const gid of groupIds || []) {
-          const g = await c.query(
+          await c.query(
             `insert into public.member_groups (member_id, group_id, added_by) values ($1,$2,$3)
-             on conflict (member_id, group_id) do update set removed_at = null, removed_by = null
-             returning member_id`,
+             on conflict (member_id, group_id) do update set removed_at = null, removed_by = null`,
             [newId, gid, req.user.sub]
           );
-          if (!g.rowCount) throw new Error('فشل ربط العضو بالمجموعة');
         }
         await c.query('commit');
-        return newId;
+        return { id: newId, duplicate };
       } catch (e) {
         await c.query('rollback');
         throw e;
       }
     });
-    // لا نصل هنا إلا بعد INSERT مؤكد (rowCount + returning) و commit ناجح
-    ok(res, { id, ok: true });
+    // duplicate=true معناه إن الطلب ده كان إعادة لمحاولة سابقة (مفيش سجل جديد اتعمل)
+    ok(res, { id: result.id, ok: true, duplicate: result.duplicate });
   } catch (e) { fail(res, e); }
 });
 
@@ -366,11 +415,30 @@ app.post('/api/member-update', auth, async (req, res) => {
   try {
     const { displayName, status, groupIds, remove } = req.body || {};
     if (remove) {
-      await asUser(req, (c) => c.query('delete from public.member_score_events where member_id=$1', [memberUpdateId]));
-      await asUser(req, (c) => c.query('delete from public.task_assignments where member_id=$1', [memberUpdateId]));
-      await asUser(req, (c) => c.query('delete from public.bonus_adjustments where member_id=$1', [memberUpdateId]));
-      await asUser(req, (c) => c.query('delete from public.member_groups where member_id=$1', [memberUpdateId]));
-      await asUser(req, (c) => c.query('delete from public.members where id=$1', [memberUpdateId]));
+      // حذف نهائي في معاملة واحدة (كله أو لا شيء) وبالترتيب الصحيح للـ FKs:
+      //  ★ assignment_history بتشاور على task_assignments بقيد on delete restrict،
+      //    فلازم تتمسح الأول — غير كده الحذف بيترفض بـ:
+      //    "violates foreign key constraint assignment_history_assignment_id_fkey".
+      if (!memberUpdateId) return res.status(400).json({ error: 'id مطلوب' });
+      await asUser(req, async (c) => {
+        await c.query('begin');
+        try {
+          await c.query('delete from public.member_score_events where member_id=$1', [memberUpdateId]);
+          await c.query(
+            `delete from public.assignment_history
+              where assignment_id in (select id from public.task_assignments where member_id=$1)`,
+            [memberUpdateId]
+          );
+          await c.query('delete from public.task_assignments where member_id=$1', [memberUpdateId]);
+          await c.query('delete from public.bonus_adjustments where member_id=$1', [memberUpdateId]);
+          await c.query('delete from public.member_groups where member_id=$1', [memberUpdateId]);
+          await c.query('delete from public.members where id=$1', [memberUpdateId]);
+          await c.query('commit');
+        } catch (e) {
+          await c.query('rollback');
+          throw e;
+        }
+      });
       return ok(res, { ok: true });
     }
     const r = await asUser(req, async (c) => {
