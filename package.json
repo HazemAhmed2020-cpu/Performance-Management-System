@@ -1,9 +1,0 @@
-{
-  "name": "ctpm-root-functions",
-  "private": true,
-  "dependencies": {
-    "express": "^4.19.2",
-    "pg": "^8.12.0",
-    "jsonwebtoken": "^9.0.2"
-  }
-}

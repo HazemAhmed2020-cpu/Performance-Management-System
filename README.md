@@ -10,11 +10,11 @@
 | **M1** المعمارية + ERD | ✅ معتمد (v0.2) | `docs/02-architecture-and-erd.md` |
 | **M2** قاعدة البيانات | ✅ مكتملة — 50 اختباراً ناجحاً | `db/` (Migrations + RLS + RPCs + Views + Seed + Tests) |
 | **M3** أساس الـ Frontend | ✅ مكتملة — معاينة حية **تفاعلية** | React + TS + Vite + RTL + Auth (Demo/Supabase-ready) + Layout + UI Kit + مصفوفة تقييم Group Details + نافذة تقييم + Send Task حقيقي على الديمو |
-| **M4** Groups + Members | ⬜ | |
-| **M5** Tasks + إشعارات n8n | ⬜ | Evolution API (Dry-Run أولاً) |
-| **M6** الحالات + النقاط + Overdue | ⬜ | |
-| **M7** Dashboard + التقارير | ⬜ | |
-| **M8** Settings + Polish + القبول | ⬜ | |
+| **M4** Groups + Members | ✅ مكتملة | صفحات Groups/Members + CRUD + منع تكرار العضو (idempotency) |
+| **M5** Tasks + الإشعارات | ✅ مكتملة | Send Task + توزيع إشعار لكل جروب عبر بوابة واتساب (Baileys) + Dry-Run + Idempotency |
+| **M6** الحالات + النقاط + Overdue | ✅ مكتملة | حالات التخصيص + النقاط التلقائية + الحسم + سجل التغييرات |
+| **M7** Dashboard + التقارير | ✅ مكتملة | لوحة الإحصائيات + member_stats/group_stats + أعلى المساهمين |
+| **M8** Settings + Polish + القبول | ✅ مكتملة | إدارة المشرفين + ربط واتساب + مزامنة JIDs |
 
 ## القرارات المعتمدة
 - **D-01:** نقاط Late = كاملة (المحاسبة عبر On-Time Rate والتقارير)
@@ -54,6 +54,6 @@ community-task-system/
 
 ## 🗄️ قاعدة البيانات: Neon PostgreSQL
 - الـ Schema الكامل في `db/neon-schema.sql` (مطبق بالفعل على مشروع Neon)
-- الـ API في `frontend/api/[...path].cjs` — Express على Vercel Serverless (JWT + bcrypt داخل PG)
+- الـ API في `frontend/api/[...path].mjs` — Express على Vercel Serverless (JWT + bcrypt داخل PG)
 - الدخول الحقيقي: بريد حساب الأدمن (مخزن bcrypt داخل Neon) — **لا يُكتب في الريبو**.
   أنشئه من SQL Editor بالخطوات في `db/README.md`، واضبط `VITE_BUILTIN_ADMIN_EMAIL` لو محتاج الواجهة تعرفه.

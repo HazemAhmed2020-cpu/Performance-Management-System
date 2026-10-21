@@ -19,10 +19,8 @@ python3 - "$REPO" "$WORK" <<'PY'
 import io, re, sys, os
 repo, work = sys.argv[1], sys.argv[2]
 
-FILES = {
-    'mjs': f'{repo}/frontend/api/[...path].mjs',
-    'cjs': f'{repo}/api/[...path].cjs',
-}
+# نسخة الـ API الوحيدة المنشورة (النسخة الميتة api/[...path].cjs اتشالت).
+API_FILE = f'{repo}/frontend/api/[...path].mjs'
 
 def extract(path):
     s = io.open(path, encoding='utf-8').read()
@@ -32,18 +30,11 @@ def extract(path):
     assert m, f'normArName not found in {path}'
     return m.group(0)
 
-bodies = {k: extract(p) for k, p in FILES.items()}
-if bodies['mjs'] != bodies['cjs']:
-    print('❌ النسختان مختلفتان — الـ API فيه fork drift في normArName:')
-    import difflib
-    for l in difflib.unified_diff(bodies['mjs'].splitlines(), bodies['cjs'].splitlines(),
-                                  'frontend/api (.mjs)', 'api (.cjs)', lineterm='', n=1):
-        print('   ', l)
-    sys.exit(1)
-print('✅ normArName متطابقة في نسختي الـ API')
+body = extract(API_FILE)
+print('✅ normArName موجودة في الـ API')
 
 io.open(f'{work}/norm.js', 'w', encoding='utf-8').write(
-    bodies['mjs'] + '\nmodule.exports = normArName;\n')
+    body + '\nmodule.exports = normArName;\n')
 PY
 
 cat > "$WORK/test.js" <<'JS'
