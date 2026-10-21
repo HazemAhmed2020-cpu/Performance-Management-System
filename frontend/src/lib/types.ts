@@ -34,6 +34,7 @@ export interface Member {
   displayName: string;
   status: MemberStatus;
   joinDate?: string;
+  phone?: string;
   groupIds: string[];
 }
 

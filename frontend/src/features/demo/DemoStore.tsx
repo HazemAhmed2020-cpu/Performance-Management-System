@@ -21,7 +21,7 @@ const mapGroup = (r: any): Group => ({
 });
 const mapMember = (r: any): Member => ({
   id: r.id, displayName: r.displayName, status: r.status,
-  joinDate: r.joinDate ?? undefined, groupIds: r.groupIds ?? [],
+  joinDate: r.joinDate ?? undefined, phone: r.phone ?? undefined, groupIds: r.groupIds ?? [],
 });
 const mapTask = (r: any): Task => ({
   id: r.id, title: r.title, description: r.description ?? undefined,
@@ -68,7 +68,7 @@ interface DemoCtx {
   deleteTask: (taskId: string) => Promise<string>;
   closeTask: (taskId: string) => Promise<void>;
   resetDemo: () => Promise<void>;
-  addMember: (input: { displayName: string; groupIds: string[]; status?: 'active' | 'inactive'; joinDate?: string; idempotencyKey?: string }) => Promise<string>;
+  addMember: (input: { displayName: string; groupIds: string[]; status?: 'active' | 'inactive'; joinDate?: string; phone?: string; idempotencyKey?: string }) => Promise<string>;
   /** إزالة عضو نهائياً من الديمو مع كل سجلاته وتاريخه */
   removeMember: (memberId: string) => Promise<string>;
   /** إضافة مجموعة جديدة — متاحة للأدمن والمشرف */
@@ -367,6 +367,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         displayName: name,
         status: input.status ?? 'active',
         joinDate: input.joinDate || new Date().toISOString().slice(0, 10),
+        phone: input.phone || undefined,
         groupIds: input.groupIds,
       },
     ]);

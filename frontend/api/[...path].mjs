@@ -351,6 +351,7 @@ app.get('/api/members', auth, async (req, res) => {
     const { rows } = await pool.query(
       `select m.id, m.display_name as "displayName", m.status,
               m.join_date as "joinDate",
+              (to_jsonb(m) ->> 'phone') as "phone",
               coalesce((select array_agg(mg.group_id::text order by mg.group_id)
                 from public.member_groups mg where mg.member_id=m.id and mg.removed_at is null), '{}') as "groupIds"
          from public.members m where m.status <> 'archived' order by m.display_name`
@@ -359,20 +360,23 @@ app.get('/api/members', auth, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-// هل عمود idempotency_key موجود؟ (migration 0008) — بنفحص مرة ونكاش النتيجة.
+// هل عمود اختياري موجود في members؟ (migrations 0008/0009) — بنفحص مرة ونكاش.
 // الكاش بيتصفّر مع كل بارد-ستارت لـ serverless، فبعد تطبيق الـ migration
-// هيتكشف تلقائيًا من غير إعادة نشر.
-let _membersHasIdem = null;
-async function membersHasIdemCol(c) {
-  if (_membersHasIdem !== null) return _membersHasIdem;
+// الأعمدة بتتكشف تلقائيًا من غير إعادة نشر.
+const _memberColCache = new Map();
+async function membersHasCol(c, name) {
+  if (_memberColCache.has(name)) return _memberColCache.get(name);
+  let has = false;
   try {
     const r = await c.query(
       `select 1 from information_schema.columns
-        where table_schema='public' and table_name='members' and column_name='idempotency_key' limit 1`
+        where table_schema='public' and table_name='members' and column_name=$1 limit 1`,
+      [name]
     );
-    _membersHasIdem = (r.rowCount || 0) > 0;
-  } catch { _membersHasIdem = false; }
-  return _membersHasIdem;
+    has = (r.rowCount || 0) > 0;
+  } catch { has = false; }
+  _memberColCache.set(name, has);
+  return has;
 }
 
 app.post('/api/members', auth, async (req, res) => {
@@ -386,41 +390,42 @@ app.post('/api/members', auth, async (req, res) => {
     //    عن قصد لسه مسموح (مفتاح جديد) — إحنا بنمنع التكرار غير المقصود بس.
     const idemRaw = (req.body || {}).idempotencyKey;
     const idemKey = typeof idemRaw === 'string' && idemRaw.trim() ? idemRaw.trim().slice(0, 100) : null;
+    const phoneRaw = (req.body || {}).phone;
+    const phone = typeof phoneRaw === 'string' && phoneRaw.trim() ? phoneRaw.trim().slice(0, 40) : null;
     // معاملة واحدة: العضو + عضويات المجموعات — أو لا شيء (Rollback كامل)
     const result = await asUser(req, async (c) => {
-      // fallback آمن: لو migration 0008 لسه ماتطبّقتش (العمود مش موجود)،
-      // بنعمل إدراج عادي من غير ما نكسر — الحماية بتتفعّل أول ما العمود يبقى موجود.
-      const hasIdem = idemKey ? await membersHasIdemCol(c) : false;
+      // fallback آمن: لو migrations 0008/0009 لسه ماتطبّقوش، بنضيف الأعمدة
+      // الموجودة بس من غير ما نكسر — المميزات بتتفعّل أول ما الأعمدة تبقى موجودة.
+      const hasIdem = await membersHasCol(c, 'idempotency_key');
+      const hasPhone = await membersHasCol(c, 'phone');
       await c.query('begin');
       try {
+        const cols = ['display_name', 'status', 'join_date'];
+        const vals = [displayName.trim(), status === 'inactive' ? 'inactive' : 'active', joinDate || null];
+        if (hasIdem) { cols.push('idempotency_key'); vals.push(idemKey); }
+        if (hasPhone) { cols.push('phone'); vals.push(phone); }
+        const placeholders = vals.map((_, i) => `$${i + 1}`).join(',');
+        // ON CONFLICT على المفتاح فقط (منع الدابل-كليك). تكرار الهاتف بيترفض
+        // بالـ unique index ويترجّع كخطأ واضح تحت.
+        const conflict = (hasIdem && idemKey)
+          ? 'on conflict (idempotency_key) where idempotency_key is not null do nothing' : '';
+        const ins = await c.query(
+          `insert into public.members (${cols.join(', ')}) values (${placeholders}) ${conflict} returning id`,
+          vals
+        );
+
         let newId;
         let duplicate = false;
-        if (hasIdem) {
-          // ON CONFLICT يُستنتج من الـ unique index الجزئي على idempotency_key.
-          const ins = await c.query(
-            `insert into public.members (display_name, status, join_date, idempotency_key)
-             values ($1,$2,$3,$4)
-             on conflict (idempotency_key) where idempotency_key is not null do nothing
-             returning id`,
-            [displayName.trim(), status === 'inactive' ? 'inactive' : 'active', joinDate || null, idemKey]
-          );
-          if (ins.rows?.length) {
-            newId = ins.rows[0].id;
-          } else {
-            // تعارض على المفتاح = إعادة إرسال لنفس المحاولة → رجّع العضو الموجود
-            const ex = await c.query('select id from public.members where idempotency_key=$1', [idemKey]);
-            if (!ex.rows?.length) throw new Error('فشل حفظ العضو في القاعدة');
-            newId = ex.rows[0].id;
-            duplicate = true;
-          }
-        } else {
-          // العمود مش موجود أو مفيش مفتاح — إدراج عادي (السلوك القديم، آمن)
-          const ins = await c.query(
-            `insert into public.members (display_name, status, join_date) values ($1,$2,$3) returning id`,
-            [displayName.trim(), status === 'inactive' ? 'inactive' : 'active', joinDate || null]
-          );
-          if (!ins.rows?.length) throw new Error('فشل حفظ العضو في القاعدة');
+        if (ins.rows?.length) {
           newId = ins.rows[0].id;
+        } else if (hasIdem && idemKey) {
+          // تعارض على المفتاح = إعادة إرسال لنفس المحاولة → رجّع العضو الموجود
+          const ex = await c.query('select id from public.members where idempotency_key=$1', [idemKey]);
+          if (!ex.rows?.length) throw new Error('فشل حفظ العضو في القاعدة');
+          newId = ex.rows[0].id;
+          duplicate = true;
+        } else {
+          throw new Error('فشل حفظ العضو في القاعدة');
         }
 
         // ربط المجموعات idempotent (on conflict) — آمن حتى في حالة الإعادة
@@ -440,13 +445,19 @@ app.post('/api/members', auth, async (req, res) => {
     });
     // duplicate=true معناه إن الطلب ده كان إعادة لمحاولة سابقة (مفيش سجل جديد اتعمل)
     ok(res, { id: result.id, ok: true, duplicate: result.duplicate });
-  } catch (e) { fail(res, e); }
+  } catch (e) {
+    // تكرار رقم الهاتف → رسالة واضحة بدل نص القيد الخام
+    if (e && e.code === '23505' && /members_phone_uidx|phone/.test(String(e.constraint || e.message || ''))) {
+      return res.status(409).json({ error: 'فيه عضو مسجّل بنفس رقم الهاتف' });
+    }
+    fail(res, e);
+  }
 });
 
 app.post('/api/member-update', auth, async (req, res) => {
   const memberUpdateId = (req.body || {}).id;
   try {
-    const { displayName, status, groupIds, remove } = req.body || {};
+    const { displayName, status, groupIds, remove, phone } = req.body || {};
     if (remove) {
       // الحذف النهائي (غير قابل للتراجع) للأدمن فقط — متوافق مع قرار D-03
       if (!isAdmin(req)) return res.status(403).json({ error: 'حذف الأعضاء للأدمن فقط' });
@@ -480,6 +491,9 @@ app.post('/api/member-update', auth, async (req, res) => {
       if (displayName?.trim() || status)
         await c.query('update public.members set display_name=coalesce($2, display_name), status=coalesce($3, status) where id=$1',
           [memberUpdateId, displayName?.trim() || null, status || null]);
+      // تحديث رقم الهاتف (لو العمود موجود) — '' بيصفّره
+      if (typeof phone === 'string' && await membersHasCol(c, 'phone'))
+        await c.query('update public.members set phone=$2 where id=$1', [memberUpdateId, phone.trim() || null]);
       if (Array.isArray(groupIds)) {
         await c.query('update public.member_groups set removed_at=now(), removed_by=$2 where member_id=$1 and removed_at is null', [memberUpdateId, req.user.sub]);
         for (const gid of groupIds)
@@ -492,7 +506,12 @@ app.post('/api/member-update', auth, async (req, res) => {
       return true;
     });
     ok(res, { ok: r });
-  } catch (e) { fail(res, e); }
+  } catch (e) {
+    if (e && e.code === '23505' && /members_phone_uidx|phone/.test(String(e.constraint || e.message || ''))) {
+      return res.status(409).json({ error: 'فيه عضو مسجّل بنفس رقم الهاتف' });
+    }
+    fail(res, e);
+  }
 });
 
 // ---------- Tasks ----------

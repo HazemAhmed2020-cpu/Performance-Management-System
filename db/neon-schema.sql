@@ -37,6 +37,7 @@ create table public.members (
   display_name    text not null,
   status          text not null default 'active' check (status in ('active','inactive','archived')),
   join_date       date,
+  phone           text,
   -- مفتاح منع التكرار غير المقصود (دابل-كليك/retry) — راجع migration 0008
   idempotency_key text,
   created_at      timestamptz not null default now(),
@@ -46,6 +47,9 @@ create table public.members (
 -- أول طلب إضافة بس اللي بيتسجّل؛ أي إعادة بنفس المفتاح بترجع نفس العضو
 create unique index if not exists members_idem_uidx
   on public.members (idempotency_key) where idempotency_key is not null;
+-- نفس رقم الهاتف ماينفعش لعضوين (شخص = رقم) — راجع migration 0009
+create unique index if not exists members_phone_uidx
+  on public.members (phone) where phone is not null and phone <> '';
 
 -- ---------- member_groups ----------
 create table public.member_groups (
